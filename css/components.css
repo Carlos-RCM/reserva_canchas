@@ -1,0 +1,209 @@
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--color-text);
+  background: transparent;
+  border: 1px solid transparent;
+}
+
+.nav-link:hover {
+  background-color: var(--color-surface-alt);
+}
+
+.nav-link[aria-current="page"] {
+  background-color: var(--color-primary);
+  color: #ffffff;
+}
+
+.banner {
+  border-radius: var(--radius-md);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+  border: 1px solid var(--color-border);
+  font-size: 0.92rem;
+}
+
+.banner--info {
+  background-color: var(--color-info-bg);
+  border-color: var(--color-info-border);
+  color: var(--color-info-text);
+}
+
+.banner--warn {
+  background-color: var(--color-warn-bg);
+  border-color: var(--color-warn-border);
+  color: var(--color-warn-text);
+}
+
+.banner--error {
+  background-color: var(--color-blocked-bg);
+  border-color: var(--color-blocked-border);
+  color: var(--color-blocked-text);
+}
+
+.card {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
+  box-shadow: var(--shadow-sm);
+}
+
+.section-block {
+  margin-bottom: var(--space-6);
+}
+
+.section-title {
+  font-size: 1.25rem;
+  margin-bottom: var(--space-2);
+}
+
+.section-lead {
+  color: var(--color-text-muted);
+  margin-bottom: var(--space-4);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.badge--phase {
+  background-color: var(--color-primary-soft);
+  color: var(--color-primary);
+  border-color: var(--color-free-border);
+}
+
+.badge--free {
+  background-color: var(--color-free-bg);
+  color: var(--color-free-text);
+  border-color: var(--color-free-border);
+}
+
+.badge--reserved {
+  background-color: var(--color-reserved-bg);
+  color: var(--color-reserved-text);
+  border-color: var(--color-reserved-border);
+}
+
+.badge--blocked {
+  background-color: var(--color-blocked-bg);
+  color: var(--color-blocked-text);
+  border-color: var(--color-blocked-border);
+}
+
+.badge--fixed {
+  background-color: var(--color-fixed-bg);
+  color: var(--color-fixed-text);
+  border-color: var(--color-fixed-border);
+}
+
+.legend-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  list-style: none;
+  padding: 0;
+  margin: 0 0 var(--space-4) 0;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: 0.88rem;
+}
+
+.field-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.field-control {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: var(--space-2) 0;
+}
+
+.tag {
+  background-color: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 0.15rem 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 620px;
+}
+
+.data-table th,
+.data-table td {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.9rem;
+  vertical-align: top;
+}
+
+.data-table th {
+  background-color: var(--color-surface-alt);
+  font-weight: 700;
+}
+
+.slot-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.slot-detail {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.meta-list {
+  margin: var(--space-2) 0;
+  padding-left: 1.1rem;
+  font-size: 0.88rem;
+  color: var(--color-text-muted);
+}
+
+.empty-state {
+  padding: var(--space-4);
+  text-align: center;
+  color: var(--color-text-muted);
+}
