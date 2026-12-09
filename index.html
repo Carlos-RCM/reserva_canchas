@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Reserva de Canchas Deportivas — El Alto</title>
+    <link rel="stylesheet" href="./css/tokens.css" />
+    <link rel="stylesheet" href="./css/base.css" />
+    <link rel="stylesheet" href="./css/layout.css" />
+    <link rel="stylesheet" href="./css/components.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#app-main">Saltar al contenido principal</a>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <div class="brand">
+          <p class="brand-title" id="venue-title">Predio Deportivo — El Alto</p>
+          <p class="brand-subtitle">
+            <span class="badge badge--phase">Fase 0 · Shell Base</span>
+            <span id="venue-meta">Zona America/La_Paz · Moneda BOB (Bs)</span>
+          </p>
+        </div>
+
+        <button
+          type="button"
+          class="nav-toggle"
+          id="nav-toggle"
+          aria-expanded="false"
+          aria-controls="main-nav"
+        >
+          Menú
+        </button>
+
+        <nav class="main-nav" id="main-nav" aria-label="Navegación principal">
+          <a class="nav-link" href="#disponibilidad" data-route="disponibilidad">
+            Disponibilidad y Canchas
+          </a>
+          <a class="nav-link" href="#reservas" data-route="reservas">
+            Reservas y Turnos
+          </a>
+          <a class="nav-link" href="#admin" data-route="admin">
+            Administración
+          </a>
+          <a class="nav-link" href="#reportes" data-route="reportes">
+            Reportes
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main id="app-main" class="container main-content" tabindex="-1">
+      <div class="banner banner--info" role="status">
+        <strong>Alcance local (Fase 0):</strong> Esta vista muestra el catálogo y la grilla
+        semilla cargados desde <code>data/datos.json</code>. Los datos demostrativos son
+        editables y la futura persistencia en <code>localStorage</code> operará solo en este
+        navegador, sin sincronización multiusuario ni pagos en línea.
+      </div>
+
+      <div id="app-feedback" aria-live="polite"></div>
+      <div id="app-view">
+        <p class="empty-state">Cargando catálogo inicial del predio...</p>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        Sistema Web de Reserva de Canchas Deportivas · El Alto · MVP Frontend por fases
+        (actualmente en Fase 0).
+      </div>
+    </footer>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
