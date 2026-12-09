@@ -1,0 +1,340 @@
+{
+  "schemaVersion": "1.0.0",
+  "isDemoData": true,
+  "demoNotice": "Datos demostrativos ficticios y editables. Tarifas, horarios y porcentaje de anticipo están pendientes de confirmación comercial.",
+  "venue": {
+    "id": "predio-altiplano-sur",
+    "name": "Complejo Deportivo Altiplano Sur (Demo)",
+    "city": "El Alto",
+    "timezone": "America/La_Paz",
+    "currency": "BOB",
+    "currencySymbol": "Bs",
+    "advancePercentage": 30,
+    "defaultSlotDuration": 60,
+    "businessHours": {
+      "start": "07:00",
+      "end": "23:00"
+    },
+    "promotionPriority": "PROMOTIONAL_FIRST"
+  },
+  "sports": [
+    {
+      "id": "futbol-7",
+      "name": "Fútbol 7",
+      "description": "Modalidad 7 vs 7 en cancha sintética.",
+      "defaultBallType": "Balón N° 5 de fútbol"
+    },
+    {
+      "id": "futsal",
+      "name": "Futsal",
+      "description": "Modalidad 5 vs 5 de juego rápido.",
+      "defaultBallType": "Balón N° 4 de futsal (bajo bote)"
+    },
+    {
+      "id": "voley",
+      "name": "Vóley",
+      "description": "Modalidad 6 vs 6 con red reglamentaria.",
+      "defaultBallType": "Balón oficial de vóley N° 5"
+    }
+  ],
+  "courts": [
+    {
+      "id": "cancha-1",
+      "name": "Cancha 1 — Polifuncional Norte",
+      "active": true,
+      "surface": "Césped sintético",
+      "description": "Cancha principal adaptable para Fútbol 7 y Futsal con iluminación nocturna.",
+      "capacity": 14,
+      "sportIds": ["futbol-7", "futsal"],
+      "openingHours": {
+        "start": "07:00",
+        "end": "23:00"
+      }
+    },
+    {
+      "id": "cancha-2",
+      "name": "Cancha 2 — Polifuncional Techada",
+      "active": true,
+      "surface": "Piso sintético modular",
+      "description": "Cancha cubierta ideal para Futsal y Vóley ante lluvia, granizo o frío intenso.",
+      "capacity": 12,
+      "sportIds": ["futsal", "voley"],
+      "openingHours": {
+        "start": "08:00",
+        "end": "22:00"
+      }
+    },
+    {
+      "id": "cancha-3",
+      "name": "Cancha 3 — Fútbol 7 Sur",
+      "active": true,
+      "surface": "Césped sintético",
+      "description": "Cancha descubierta dedicada a Fútbol 7.",
+      "capacity": 14,
+      "sportIds": ["futbol-7"],
+      "openingHours": {
+        "start": "07:00",
+        "end": "23:00"
+      }
+    }
+  ],
+  "usageRules": [
+    {
+      "id": "regla-futbol7-sintetico",
+      "version": "1.0",
+      "courtId": null,
+      "sportId": "futbol-7",
+      "surface": "Césped sintético",
+      "allowedFootwear": "Tenis deportivos tipo turf / multitaco de goma. Prohibido estoperoles metálicos o de aluminio.",
+      "maxCapacity": 16,
+      "ballType": "Balón N° 5 de fútbol",
+      "notes": "No ingresar con bebidas ni alimentos al césped. Respetar el horario de salida.",
+      "mandatoryAcceptance": true
+    },
+    {
+      "id": "regla-futsal-sintetico",
+      "version": "1.0",
+      "courtId": "cancha-1",
+      "sportId": "futsal",
+      "surface": "Césped sintético",
+      "allowedFootwear": "Tenis deportivos planos o multitaco suave.",
+      "maxCapacity": 12,
+      "ballType": "Balón N° 4 de futsal",
+      "notes": "Uso exclusivo de la mitad/trazado habilitado para futsal.",
+      "mandatoryAcceptance": true
+    },
+    {
+      "id": "regla-futsal-modular",
+      "version": "1.0",
+      "courtId": "cancha-2",
+      "sportId": "futsal",
+      "surface": "Piso sintético modular",
+      "allowedFootwear": "Tenis de suela lisa limpia que no deje marcas (non-marking).",
+      "maxCapacity": 12,
+      "ballType": "Balón N° 4 de futsal (bajo bote)",
+      "notes": "Prohibido calzado con tacos o suela negra que manche la superficie.",
+      "mandatoryAcceptance": true
+    },
+    {
+      "id": "regla-voley-modular",
+      "version": "1.0",
+      "courtId": "cancha-2",
+      "sportId": "voley",
+      "surface": "Piso sintético modular",
+      "allowedFootwear": "Tenis deportivos limpios de suela lisa.",
+      "maxCapacity": 14,
+      "ballType": "Balón oficial de vóley N° 5",
+      "notes": "No patear balones dentro del área de vóley para proteger la red y demarcación.",
+      "mandatoryAcceptance": true
+    }
+  ],
+  "pricingRules": [
+    {
+      "id": "tarifa-c1-diurna",
+      "courtId": "cancha-1",
+      "sportId": null,
+      "type": "DAY",
+      "label": "Tarifa diurna (Demo)",
+      "startTime": "07:00",
+      "endTime": "18:00",
+      "priceMinor": 10000,
+      "validFrom": "2026-01-01",
+      "validUntil": "2027-12-31",
+      "active": true
+    },
+    {
+      "id": "tarifa-c1-nocturna",
+      "courtId": "cancha-1",
+      "sportId": null,
+      "type": "NIGHT",
+      "label": "Tarifa nocturna con iluminación (Demo)",
+      "startTime": "18:00",
+      "endTime": "23:00",
+      "priceMinor": 14000,
+      "validFrom": "2026-01-01",
+      "validUntil": "2027-12-31",
+      "active": true
+    },
+    {
+      "id": "tarifa-c2-diurna",
+      "courtId": "cancha-2",
+      "sportId": null,
+      "type": "DAY",
+      "label": "Tarifa diurna techada (Demo)",
+      "startTime": "08:00",
+      "endTime": "18:00",
+      "priceMinor": 9000,
+      "validFrom": "2026-01-01",
+      "validUntil": "2027-12-31",
+      "active": true
+    },
+    {
+      "id": "tarifa-c2-nocturna",
+      "courtId": "cancha-2",
+      "sportId": null,
+      "type": "NIGHT",
+      "label": "Tarifa nocturna techada (Demo)",
+      "startTime": "18:00",
+      "endTime": "22:00",
+      "priceMinor": 12000,
+      "validFrom": "2026-01-01",
+      "validUntil": "2027-12-31",
+      "active": true
+    },
+    {
+      "id": "tarifa-c3-promo-manana",
+      "courtId": "cancha-3",
+      "sportId": "futbol-7",
+      "type": "PROMOTIONAL",
+      "label": "Promoción mañana (Demo)",
+      "startTime": "07:00",
+      "endTime": "12:00",
+      "priceMinor": 8000,
+      "validFrom": "2026-01-01",
+      "validUntil": "2027-12-31",
+      "active": true
+    },
+    {
+      "id": "tarifa-c3-diurna",
+      "courtId": "cancha-3",
+      "sportId": "futbol-7",
+      "type": "DAY",
+      "label": "Tarifa diurna estándar (Demo)",
+      "startTime": "07:00",
+      "endTime": "18:00",
+      "priceMinor": 10000,
+      "validFrom": "2026-01-01",
+      "validUntil": "2027-12-31",
+      "active": true
+    },
+    {
+      "id": "tarifa-c3-nocturna",
+      "courtId": "cancha-3",
+      "sportId": "futbol-7",
+      "type": "NIGHT",
+      "label": "Tarifa nocturna (Demo)",
+      "startTime": "18:00",
+      "endTime": "23:00",
+      "priceMinor": 14000,
+      "validFrom": "2026-01-01",
+      "validUntil": "2027-12-31",
+      "active": true
+    }
+  ],
+  "reservations": [
+    {
+      "id": "res-demo-001",
+      "courtId": "cancha-1",
+      "sportId": "futbol-7",
+      "date": "2026-12-08",
+      "startTime": "18:00",
+      "endTime": "19:00",
+      "customer": {
+        "name": "Equipo Villa Adela (Demo)",
+        "phone": "70000001"
+      },
+      "status": "CONFIRMED",
+      "totalMinor": 14000,
+      "advanceRequiredMinor": 4200,
+      "paidMinor": 4200,
+      "paymentStatus": "ADVANCE_PARTIAL",
+      "acceptedRuleIds": ["regla-futbol7-sintetico"],
+      "acceptedAt": "2026-12-08T10:15:00-04:00",
+      "notes": "Reserva semilla de ejemplo con anticipo del 30%.",
+      "createdAt": "2026-12-08T10:15:00-04:00",
+      "updatedAt": "2026-12-08T10:15:00-04:00"
+    },
+    {
+      "id": "res-demo-002",
+      "courtId": "cancha-1",
+      "sportId": "futsal",
+      "date": "2026-12-08",
+      "startTime": "19:00",
+      "endTime": "20:00",
+      "customer": {
+        "name": "Amigos Río Seco (Demo)",
+        "phone": "70000002"
+      },
+      "status": "PENDING",
+      "totalMinor": 14000,
+      "advanceRequiredMinor": 4200,
+      "paidMinor": 0,
+      "paymentStatus": "UNPAID",
+      "acceptedRuleIds": ["regla-futsal-sintetico"],
+      "acceptedAt": "2026-12-08T11:00:00-04:00",
+      "notes": "Franja consecutiva válida 19:00-20:00 tras 18:00-19:00.",
+      "createdAt": "2026-12-08T11:00:00-04:00",
+      "updatedAt": "2026-12-08T11:00:00-04:00"
+    },
+    {
+      "id": "res-demo-003",
+      "courtId": "cancha-2",
+      "sportId": "voley",
+      "date": "2026-12-08",
+      "startTime": "19:00",
+      "endTime": "20:00",
+      "customer": {
+        "name": "Club Satélite Vóley (Demo)",
+        "phone": "70000003"
+      },
+      "status": "CONFIRMED",
+      "totalMinor": 12000,
+      "advanceRequiredMinor": 3600,
+      "paidMinor": 12000,
+      "paymentStatus": "PAID",
+      "acceptedRuleIds": ["regla-voley-modular"],
+      "acceptedAt": "2026-12-08T09:30:00-04:00",
+      "notes": "Mismo horario que Cancha 1 en cancha distinta (permitido).",
+      "createdAt": "2026-12-08T09:30:00-04:00",
+      "updatedAt": "2026-12-08T09:30:00-04:00"
+    }
+  ],
+  "recurringBookings": [
+    {
+      "id": "fijo-demo-001",
+      "courtId": "cancha-2",
+      "sportId": "futsal",
+      "weekday": 2,
+      "startTime": "20:00",
+      "endTime": "21:00",
+      "validFrom": "2026-11-01",
+      "validUntil": "2027-02-28",
+      "customer": {
+        "name": "Liga Senkata Futsal (Demo)",
+        "phone": "70000004"
+      },
+      "active": true,
+      "exceptions": []
+    }
+  ],
+  "blocks": [
+    {
+      "id": "bloq-demo-001",
+      "courtId": "cancha-3",
+      "date": "2026-12-08",
+      "startTime": "15:00",
+      "endTime": "17:00",
+      "reason": "HAIL",
+      "description": "Bloqueo preventivo por granizo y limpieza de drenaje (Demo).",
+      "createdAt": "2026-12-08T14:00:00-04:00"
+    }
+  ],
+  "payments": [
+    {
+      "id": "pago-demo-001",
+      "reservationId": "res-demo-001",
+      "amountMinor": 4200,
+      "method": "QR",
+      "paidAt": "2026-12-08T10:20:00-04:00",
+      "note": "Registro manual de anticipo QR (Demo)."
+    },
+    {
+      "id": "pago-demo-002",
+      "reservationId": "res-demo-003",
+      "amountMinor": 12000,
+      "method": "CASH",
+      "paidAt": "2026-12-08T09:35:00-04:00",
+      "note": "Pago completo en recepción (Demo)."
+    }
+  ]
+}

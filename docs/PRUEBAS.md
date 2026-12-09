@@ -28,3 +28,8 @@
 - Mensajes claros de error, éxito y ausencia de disponibilidad.
 
 No presentar pruebas en una sola pestaña como garantía de concurrencia entre dispositivos.
+
+## Estado actual (Fase 0)
+Ejecutables vía `npm test` (`node --test tests/**/*.test.js`):
+- `tests/domain/schema.test.js`: validación de fechas/horas, aceptación de `data/datos.json`, rechazo de IDs duplicados, referencias rotas, canchas polifuncionales sin modalidades, horarios invertidos, montos inválidos y proyección de los 4 estados (`Libre`, `Reservado`, `Bloqueado`, `Fijo`) en `buildCourtSeedTimeline`.
+- `tests/infrastructure/seed-data.test.js`: manejo seguro de JSON corrupto en `parseSeedJson`, carga integral vía `loadInitialCatalog` y formato `BOB`/`America/La_Paz` en `clock.js`.

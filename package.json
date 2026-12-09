@@ -1,0 +1,10 @@
+{
+  "name": "reserva-canchas-el-alto",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sistema web frontend de reserva de canchas deportivas privadas en El Alto (Fase 0)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/**/*.test.js"
+  }
+}

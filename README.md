@@ -6,6 +6,14 @@ Frontend para administrar predios deportivos, consultar disponibilidad, registra
 
 **Fuera del alcance:** backend, base de datos remota, concurrencia multiusuario en red, pasarelas de pago, facturación fiscal y notificaciones externas.
 
-Lee `GEMINI.md`, `.agent/rules/proyecto.md`, `docs/` y ejecuta `PROMPT_ANTIGRAVITY.md` en Antigravity. Inicialmente implementar solo Fase 0.
+Lee `GEMINI.md`, `.agent/rules/proyecto.md`, `docs/` y ejecuta `PROMPT_ANTIGRAVITY.md` en Antigravity. Estado actual: **Fase 0** (shell base, navegación responsive, `data/datos.json` semilla, validación de esquema y pruebas unitarias iniciales).
+
+## Cómo ejecutar localmente
+
+1. Servir la carpeta raíz por HTTP local (necesario para que `fetch('./data/datos.json')` funcione):
+   - Con Python: `python -m http.server 8080`
+   - Abrir `http://localhost:8080/` en el navegador.
+2. Ejecutar las pruebas unitarias (Node.js 22+ sin dependencias externas):
+   - `npm test`
 
 **Limitación:** localStorage solo persiste en el navegador/perfil local; no sincroniza dispositivos ni garantiza exclusión mutua entre usuarios.

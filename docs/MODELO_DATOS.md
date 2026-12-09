@@ -1,6 +1,6 @@
 # Modelo de datos conceptual
 
-Validar el esquema final en Fase 0. Seed ficticio y editable.
+Esquema inicial `schemaVersion: "1.0.0"` implementado en `src/domain/schema.js` y ejemplificado con datos demostrativos editables en `data/datos.json` (Fase 0).
 
 ## Predio/configuración
 `id`, `name`, `timezone`, `currency`, `advancePercentage`, `businessHours`, `defaultSlotDuration`.
