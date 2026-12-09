@@ -11,7 +11,7 @@ SPA frontend modular con HTML semántico, CSS nativo y JavaScript ES Modules. Us
 
 Dominio puro, sin DOM ni APIs del navegador. La presentación no implementa reglas críticas.
 
-## Estructura actual (Fase 0) y crecimiento previsto
+## Estructura actual (Fase 1) y crecimiento previsto
 ```text
 index.html
 package.json
@@ -19,12 +19,31 @@ data/datos.json
 css/{tokens.css,base.css,layout.css,components.css}
 src/
   main.js
-  domain/{schema.js,seed-preview.js}              # Fase 1+: availability, reservation, recurring-booking, pricing, payment, reports
-  application/load-initial-catalog.js              # Fase 1+: courts, reservations, recurring, payments, reports
-  infrastructure/{seed-loader.js,clock.js}         # Fase 1+: repositories, storage, backup
-  presentation/{router.js,components/status-legend.js,views/{availability-seed-view,phase-roadmap-views}.js}
+  domain/
+    schema.js
+    seed-preview.js
+    availability.js
+    pricing.js
+    reservation.js
+    payment.js
+    court.js
+    reports.js
+    # Fase 2+: recurring-booking.js (motor completo de alta/edición/excepciones)
+  application/
+    load-initial-catalog.js
+    catalog-store.js
+  infrastructure/
+    seed-loader.js
+    clock.js
+    storage-repository.js
+    backup.js
+  presentation/
+    router.js
+    components/{status-legend.js,modal.js}
+    views/{availability-view,reservations-view,admin-view,reports-view}.js
 tests/
-  domain/schema.test.js
+  domain/{schema.test.js,phase1-business.test.js}
+  application/catalog-store.test.js
   infrastructure/seed-data.test.js
 docs/
 ```

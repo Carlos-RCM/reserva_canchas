@@ -1,0 +1,532 @@
+/**
+ * Vista interactiva de Disponibilidad, Canchas Polifuncionales y Modal de Reserva Puntual (Fase 1).
+ */
+
+import { GRID_SLOT_STATE } from "../../domain/schema.js";
+import { formatCurrencyBob, getTodayIsoInLaPaz } from "../../infrastructure/clock.js";
+import {
+  PRICING_TYPE_LABELS,
+  SLOT_STATE_META,
+  createFieldGroup,
+  createMessageBanner,
+  createStatusLegend,
+  el,
+  findEntityName
+} from "../components/status-legend.js";
+
+function getRulesForCourt(catalog, court) {
+  return (catalog.usageRules || []).filter(
+    (rule) =>
+      (rule.courtId === null || rule.courtId === court.id) &&
+      (!rule.surface || rule.surface === court.surface) &&
+      (!rule.sportId || court.sportIds.includes(rule.sportId))
+  );
+}
+
+function buildCourtCard(catalog, court) {
+  const card = el("article", "card");
+  card.appendChild(el("h3", "", court.name));
+  card.appendChild(
+    el(
+      "span",
+      `badge ${court.active ? "badge--free" : "badge--blocked"}`,
+      court.active ? "Activa" : "Inactiva"
+    )
+  );
+  card.appendChild(
+    el(
+      "p",
+      "section-lead",
+      `${court.surface} · Capacidad base: ${court.capacity} personas · Horario: ${court.openingHours.start}–${court.openingHours.end}`
+    )
+  );
+  if (court.description) card.appendChild(el("p", "", court.description));
+
+  const tagList = el("ul", "tag-list");
+  for (const sid of court.sportIds) {
+    tagList.appendChild(el("li", "tag", findEntityName(catalog.sports, sid)));
+  }
+  card.appendChild(tagList);
+
+  const pricing = (catalog.pricingRules || []).filter((p) => p.active && p.courtId === court.id);
+  if (pricing.length > 0) {
+    card.appendChild(el("p", "field-label", "Tarifas activas:"));
+    const priceList = el("ul", "meta-list");
+    for (const p of pricing) {
+      const label = PRICING_TYPE_LABELS[p.type] || p.type;
+      const amount = formatCurrencyBob(p.priceMinor, catalog.venue.currencySymbol || "Bs");
+      priceList.appendChild(el("li", "", `${label} (${p.startTime}–${p.endTime}): ${amount}`));
+    }
+    card.appendChild(priceList);
+  }
+
+  const rules = getRulesForCourt(catalog, court);
+  if (rules.length > 0) {
+    card.appendChild(el("p", "field-label", "Normas aplicables:"));
+    const rulesList = el("ul", "meta-list");
+    for (const r of rules) {
+      rulesList.appendChild(
+        el(
+          "li",
+          "",
+          `${r.sportId ? findEntityName(catalog.sports, r.sportId) : "General"}: ${r.allowedFootwear} Máx. ${r.maxCapacity}. ${r.ballType}.`
+        )
+      );
+    }
+    card.appendChild(rulesList);
+  }
+  return card;
+}
+
+function openBookingModal({ store, uiState, modal, onBooked }) {
+  const { catalog } = store.getState();
+  const symbol = catalog.venue.currencySymbol || "Bs";
+  const activeCourts = (catalog.courts || []).filter((c) => c.active);
+
+  if (activeCourts.length === 0) {
+    modal.open({
+      title: "Sin canchas activas",
+      renderContent(body) {
+        body.appendChild(
+          createMessageBanner("warn", "No hay canchas disponibles:", [
+            "Activa al menos una cancha desde el panel de Administración para registrar reservas."
+          ])
+        );
+      }
+    });
+    return;
+  }
+
+  const draft = {
+    courtId:
+      activeCourts.find((c) => c.id === uiState.formCourtId)?.id || activeCourts[0].id,
+    sportId: uiState.formSportId || "",
+    date: uiState.formDate || uiState.gridDate || getTodayIsoInLaPaz(),
+    startTime: uiState.formStart || "18:00",
+    endTime: uiState.formEnd || "19:00",
+    customerName: "",
+    customerPhone: "",
+    notes: "",
+    acceptedRules: false
+  };
+
+  modal.open({
+    title: "Solicitar reserva puntual",
+    subtitle: "Revisa tarifa, anticipo y acepta las normas aplicables antes de confirmar.",
+    size: "lg",
+    renderContent(body, { close }) {
+      const errorBox = el("div", "");
+      const form = el("form", "");
+
+      const chosenCourt =
+        activeCourts.find((c) => c.id === draft.courtId) || activeCourts[0];
+      draft.courtId = chosenCourt.id;
+      if (!chosenCourt.sportIds.includes(draft.sportId)) {
+        draft.sportId = chosenCourt.sportIds[0] || "";
+      }
+
+      const row1 = el("div", "form-grid");
+
+      const fCourt = el("select", "field-control");
+      for (const c of activeCourts) {
+        const opt = el("option", "", c.name);
+        opt.value = c.id;
+        fCourt.appendChild(opt);
+      }
+      fCourt.value = draft.courtId;
+
+      const fSport = el("select", "field-control");
+      function refreshSportsOptions() {
+        const currentCourt =
+          activeCourts.find((c) => c.id === fCourt.value) || activeCourts[0];
+        fSport.replaceChildren();
+        for (const sid of currentCourt.sportIds) {
+          const opt = el("option", "", findEntityName(catalog.sports, sid));
+          opt.value = sid;
+          fSport.appendChild(opt);
+        }
+        if (currentCourt.sportIds.includes(draft.sportId)) {
+          fSport.value = draft.sportId;
+        } else {
+          draft.sportId = currentCourt.sportIds[0] || "";
+          fSport.value = draft.sportId;
+        }
+      }
+      refreshSportsOptions();
+
+      const fDate = el("input", "field-control");
+      fDate.type = "date";
+      fDate.required = true;
+      fDate.value = draft.date;
+
+      const fStart = el("input", "field-control");
+      fStart.type = "time";
+      fStart.required = true;
+      fStart.step = "1800";
+      fStart.value = draft.startTime;
+
+      const fEnd = el("input", "field-control");
+      fEnd.type = "time";
+      fEnd.required = true;
+      fEnd.step = "1800";
+      fEnd.value = draft.endTime;
+
+      row1.appendChild(createFieldGroup("Cancha", "modal-res-court", fCourt));
+      row1.appendChild(createFieldGroup("Modalidad deportiva", "modal-res-sport", fSport));
+      row1.appendChild(createFieldGroup("Fecha", "modal-res-date", fDate));
+      row1.appendChild(createFieldGroup("Hora inicio", "modal-res-start", fStart));
+      row1.appendChild(createFieldGroup("Hora fin", "modal-res-end", fEnd));
+
+      const quoteContainer = el("div", "");
+      const rulesContainer = el("div", "");
+      let currentQuote = null;
+
+      function refreshQuoteAndRules() {
+        draft.courtId = fCourt.value;
+        draft.sportId = fSport.value;
+        draft.date = fDate.value;
+        draft.startTime = fStart.value;
+        draft.endTime = fEnd.value;
+
+        currentQuote = store.quoteReservation({
+          courtId: draft.courtId,
+          sportId: draft.sportId,
+          date: draft.date,
+          startTime: draft.startTime,
+          endTime: draft.endTime
+        });
+
+        quoteContainer.replaceChildren();
+        if (!currentQuote.available) {
+          quoteContainer.appendChild(
+            createMessageBanner("error", "Horario no disponible:", currentQuote.availabilityReasons)
+          );
+        } else if (!currentQuote.pricing.ok) {
+          quoteContainer.appendChild(
+            createMessageBanner("warn", "Sin tarifa aplicable:", [currentQuote.pricing.error])
+          );
+        } else {
+          const box = el("div", "quote-box");
+          box.appendChild(
+            el(
+              "strong",
+              "",
+              `Disponible · Total: ${formatCurrencyBob(currentQuote.pricing.totalMinor, symbol)} · Anticipo (${catalog.venue.advancePercentage}%): ${formatCurrencyBob(currentQuote.advanceMinor, symbol)}`
+            )
+          );
+          const breakdownList = el("ul", "meta-list");
+          for (const item of currentQuote.pricing.breakdown) {
+            breakdownList.appendChild(
+              el(
+                "li",
+                "",
+                `${item.label} (${PRICING_TYPE_LABELS[item.type] || item.type}, ${item.durationMinutes} min): ${formatCurrencyBob(item.subtotalMinor, symbol)}`
+              )
+            );
+          }
+          box.appendChild(breakdownList);
+          quoteContainer.appendChild(box);
+        }
+
+        rulesContainer.replaceChildren();
+        const rulesBox = el("div", "rules-box");
+        rulesBox.appendChild(el("p", "field-label", "Normas aplicables para esta cancha y modalidad:"));
+        if (currentQuote.rules.length === 0) {
+          rulesBox.appendChild(el("p", "slot-detail", "Sin normas específicas adicionales registradas."));
+        } else {
+          const ul = el("ul", "meta-list");
+          for (const r of currentQuote.rules) {
+            ul.appendChild(
+              el(
+                "li",
+                "",
+                `Calzado: ${r.allowedFootwear} | Aforo máx.: ${r.maxCapacity} | Balón: ${r.ballType}${r.notes ? ` | ${r.notes}` : ""}`
+              )
+            );
+          }
+          rulesBox.appendChild(ul);
+        }
+
+        const acceptLabel = el("label", "checkbox-item");
+        const acceptCheck = document.createElement("input");
+        acceptCheck.type = "checkbox";
+        acceptCheck.id = "modal-res-accept";
+        acceptCheck.checked = draft.acceptedRules;
+        acceptCheck.addEventListener("change", () => {
+          draft.acceptedRules = acceptCheck.checked;
+        });
+        acceptLabel.appendChild(acceptCheck);
+        acceptLabel.appendChild(
+          el("span", "", "He leído y acepto explícitamente las normas de uso aplicables.")
+        );
+        rulesBox.appendChild(acceptLabel);
+        rulesContainer.appendChild(rulesBox);
+      }
+
+      fCourt.addEventListener("change", () => {
+        refreshSportsOptions();
+        refreshQuoteAndRules();
+      });
+      for (const ctrl of [fSport, fDate, fStart, fEnd]) {
+        ctrl.addEventListener("change", refreshQuoteAndRules);
+      }
+
+      const row2 = el("div", "form-grid");
+      const fName = el("input", "field-control");
+      fName.type = "text";
+      fName.required = true;
+      fName.placeholder = "Ej. Club Villa Adela";
+
+      const fPhone = el("input", "field-control");
+      fPhone.type = "tel";
+      fPhone.required = true;
+      fPhone.placeholder = "Ej. 70000001";
+
+      const fNotes = el("input", "field-control");
+      fNotes.type = "text";
+      fNotes.placeholder = "Observación opcional";
+
+      row2.appendChild(createFieldGroup("Nombre / Equipo", "modal-res-name", fName));
+      row2.appendChild(createFieldGroup("Teléfono / WhatsApp", "modal-res-phone", fPhone));
+      row2.appendChild(createFieldGroup("Notas", "modal-res-notes", fNotes));
+
+      const actions = el("div", "form-actions");
+      const cancelBtn = el("button", "btn", "Cancelar");
+      cancelBtn.type = "button";
+      cancelBtn.addEventListener("click", close);
+
+      const submitBtn = el("button", "btn btn--primary", "Confirmar reserva puntual");
+      submitBtn.type = "submit";
+      actions.appendChild(cancelBtn);
+      actions.appendChild(submitBtn);
+
+      form.appendChild(errorBox);
+      form.appendChild(row1);
+      form.appendChild(quoteContainer);
+      form.appendChild(rulesContainer);
+      form.appendChild(row2);
+      form.appendChild(actions);
+
+      refreshQuoteAndRules();
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const result = store.createReservation({
+          courtId: fCourt.value,
+          sportId: fSport.value,
+          date: fDate.value,
+          startTime: fStart.value,
+          endTime: fEnd.value,
+          customerName: fName.value,
+          customerPhone: fPhone.value,
+          notes: fNotes.value,
+          acceptedRules: Boolean(draft.acceptedRules),
+          acceptedRuleIds: (currentQuote?.rules || []).map((r) => r.id)
+        });
+
+        if (!result.ok) {
+          errorBox.replaceChildren(
+            createMessageBanner("error", "No se pudo confirmar la reserva:", result.errors)
+          );
+          return;
+        }
+
+        close();
+        onBooked(result.reservation);
+      });
+
+      body.appendChild(form);
+    }
+  });
+}
+
+export function renderAvailabilityView(container, store, context) {
+  const { uiState, modal, setLastReceipt } = context;
+  const { catalog } = store.getState();
+  const selectedDate = uiState.gridDate || catalog.reservations?.[0]?.date || getTodayIsoInLaPaz();
+  const selectedCourtFilter = uiState.gridCourtFilter || "ALL";
+
+  container.replaceChildren();
+
+  const gridSection = el("section", "section-block");
+  gridSection.appendChild(el("h1", "section-title", "Disponibilidad y Canchas"));
+  gridSection.appendChild(
+    el(
+      "p",
+      "section-lead",
+      "Consulta horarios por fecha y haz clic en cualquier franja Libre para abrir la ventana de reserva."
+    )
+  );
+
+  if (catalog.isDemoData) {
+    gridSection.appendChild(
+      createMessageBanner("warn", "Datos demo editables:", [
+        `${catalog.demoNotice} Anticipo actual: ${catalog.venue.advancePercentage}%.`
+      ])
+    );
+  }
+
+  if (uiState.gridFeedback) {
+    gridSection.appendChild(
+      createMessageBanner(
+        uiState.gridFeedback.type,
+        uiState.gridFeedback.title,
+        uiState.gridFeedback.messages
+      )
+    );
+  }
+
+  const toolbar = el("div", "toolbar");
+  const dateInput = el("input", "field-control");
+  dateInput.type = "date";
+  dateInput.value = selectedDate;
+
+  const courtFilter = el("select", "field-control");
+  const optAll = el("option", "", "Todas las canchas");
+  optAll.value = "ALL";
+  courtFilter.appendChild(optAll);
+  for (const court of catalog.courts || []) {
+    const opt = el("option", "", court.name);
+    opt.value = court.id;
+    courtFilter.appendChild(opt);
+  }
+  courtFilter.value = selectedCourtFilter;
+
+  const todayBtn = el("button", "btn", "Hoy (La Paz)");
+  todayBtn.type = "button";
+  todayBtn.addEventListener("click", () => {
+    uiState.gridDate = getTodayIsoInLaPaz();
+    renderAvailabilityView(container, store, context);
+  });
+
+  const newResBtn = el("button", "btn btn--primary", "Nueva reserva puntual");
+  newResBtn.type = "button";
+  newResBtn.addEventListener("click", () => {
+    uiState.formDate = selectedDate;
+    openBookingModal({
+      store,
+      uiState,
+      modal,
+      onBooked(reservation) {
+        uiState.gridDate = reservation.date;
+        uiState.gridFeedback = {
+          type: "success",
+          title: "Reserva confirmada:",
+          messages: [
+            `Código ${reservation.id} (${reservation.date} ${reservation.startTime}–${reservation.endTime}). Presiona "Último comprobante" en la cabecera para verlo o imprimirlo.`
+          ]
+        };
+        setLastReceipt(reservation);
+      }
+    });
+  });
+
+  toolbar.appendChild(createFieldGroup("Fecha de consulta", "grid-date", dateInput));
+  toolbar.appendChild(createFieldGroup("Cancha", "grid-court", courtFilter));
+  toolbar.appendChild(todayBtn);
+  toolbar.appendChild(newResBtn);
+  gridSection.appendChild(toolbar);
+  gridSection.appendChild(createStatusLegend());
+
+  const tableMount = el("div", "table-scroll");
+  const visibleCourts = (catalog.courts || []).filter(
+    (c) => selectedCourtFilter === "ALL" || c.id === selectedCourtFilter
+  );
+
+  if (visibleCourts.length === 0) {
+    tableMount.appendChild(el("p", "empty-state", "No existen canchas registradas."));
+  } else {
+    const timelines = visibleCourts.map((court) => ({
+      court,
+      slots: store.getGridForDate(court, selectedDate)
+    }));
+    const slotRanges = Array.from(
+      new Set(timelines.flatMap((t) => t.slots.map((s) => `${s.startTime}–${s.endTime}`)))
+    ).sort();
+
+    const table = el("table", "data-table");
+    const thead = document.createElement("thead");
+    const headRow = document.createElement("tr");
+    headRow.appendChild(el("th", "", "Franja horaria"));
+    for (const entry of timelines) {
+      headRow.appendChild(el("th", "", entry.court.name));
+    }
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement("tbody");
+    for (const range of slotRanges) {
+      const [startTime, endTime] = range.split("–");
+      const row = document.createElement("tr");
+      row.appendChild(el("th", "cell-nowrap", range));
+
+      for (const entry of timelines) {
+        const td = document.createElement("td");
+        const slot = entry.slots.find((s) => s.startTime === startTime && s.endTime === endTime);
+        if (!slot) {
+          td.appendChild(el("span", "slot-detail", "Fuera de horario"));
+        } else if (slot.state === GRID_SLOT_STATE.FREE && entry.court.active) {
+          const btn = el("button", "slot-pick-btn");
+          btn.type = "button";
+          btn.appendChild(el("span", "badge badge--free", "Libre · Reservar"));
+          btn.appendChild(el("span", "slot-detail", `${startTime}–${endTime}`));
+          btn.addEventListener("click", () => {
+            uiState.formCourtId = entry.court.id;
+            uiState.formSportId = entry.court.sportIds[0] || "";
+            uiState.formDate = selectedDate;
+            uiState.formStart = startTime;
+            uiState.formEnd = endTime;
+            openBookingModal({
+              store,
+              uiState,
+              modal,
+              onBooked(reservation) {
+                uiState.gridDate = reservation.date;
+                uiState.gridFeedback = {
+                  type: "success",
+                  title: "Reserva registrada:",
+                  messages: [
+                    `Código ${reservation.id} (${reservation.date} ${reservation.startTime}–${reservation.endTime}). Presiona "Último comprobante" en la cabecera para verlo o imprimirlo.`
+                  ]
+                };
+                setLastReceipt(reservation);
+              }
+            });
+          });
+          td.appendChild(btn);
+        } else {
+          const meta = SLOT_STATE_META[slot.state] || SLOT_STATE_META.BLOCKED;
+          const cell = el("div", "slot-cell");
+          cell.appendChild(el("span", `badge ${meta.badgeClass}`, meta.label));
+          cell.appendChild(el("span", "slot-detail", slot.detail));
+          td.appendChild(cell);
+        }
+        row.appendChild(td);
+      }
+      tbody.appendChild(row);
+    }
+    table.appendChild(tbody);
+    tableMount.appendChild(table);
+  }
+  gridSection.appendChild(tableMount);
+  container.appendChild(gridSection);
+
+  dateInput.addEventListener("change", () => {
+    uiState.gridDate = dateInput.value || selectedDate;
+    renderAvailabilityView(container, store, context);
+  });
+  courtFilter.addEventListener("change", () => {
+    uiState.gridCourtFilter = courtFilter.value;
+    renderAvailabilityView(container, store, context);
+  });
+
+  // Catálogo de canchas
+  const courtsSection = el("section", "section-block");
+  courtsSection.appendChild(el("h2", "section-title", "Canchas polifuncionales"));
+  const cardsGrid = el("div", "cards-grid");
+  for (const court of catalog.courts || []) {
+    cardsGrid.appendChild(buildCourtCard(catalog, court));
+  }
+  courtsSection.appendChild(cardsGrid);
+  container.appendChild(courtsSection);
+}

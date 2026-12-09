@@ -17,7 +17,7 @@
         <div class="brand">
           <p class="brand-title" id="venue-title">Predio Deportivo — El Alto</p>
           <p class="brand-subtitle">
-            <span class="badge badge--phase">Fase 0 · Shell Base</span>
+            <span class="badge badge--phase">Fase 1 · MVP Local</span>
             <span id="venue-meta">Zona America/La_Paz · Moneda BOB (Bs)</span>
           </p>
         </div>
@@ -45,16 +45,23 @@
           <a class="nav-link" href="#reportes" data-route="reportes">
             Reportes
           </a>
+          <button
+            type="button"
+            class="btn btn--sm btn--header-receipt"
+            id="header-receipt-btn"
+            hidden
+          >
+            Último comprobante
+          </button>
         </nav>
       </div>
     </header>
 
     <main id="app-main" class="container main-content" tabindex="-1">
-      <div class="banner banner--info" role="status">
-        <strong>Alcance local (Fase 0):</strong> Esta vista muestra el catálogo y la grilla
-        semilla cargados desde <code>data/datos.json</code>. Los datos demostrativos son
-        editables y la futura persistencia en <code>localStorage</code> operará solo en este
-        navegador, sin sincronización multiusuario ni pagos en línea.
+      <div class="banner banner--info no-print" role="status">
+        <strong>Alcance local (Fase 1):</strong> Catálogo semilla en <code>data/datos.json</code> y
+        cambios guardados localmente en <code>localStorage</code> de este navegador. No sincroniza
+        entre dispositivos ni verifica pagos bancarios automáticamente.
       </div>
 
       <div id="app-feedback" aria-live="polite"></div>
@@ -63,10 +70,11 @@
       </div>
     </main>
 
+    <dialog id="app-modal" class="app-modal" aria-modal="true"></dialog>
+
     <footer class="site-footer">
       <div class="container">
-        Sistema Web de Reserva de Canchas Deportivas · El Alto · MVP Frontend por fases
-        (actualmente en Fase 0).
+        Sistema Web de Reserva de Canchas Deportivas · El Alto · MVP Frontend (Fase 1).
       </div>
     </footer>
 
