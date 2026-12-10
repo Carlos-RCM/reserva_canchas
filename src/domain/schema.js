@@ -312,15 +312,30 @@ function validateRecurringAndBlocks(data, courtIds, sportIds, errors) {
       validateTimeRange(item.startTime, item.endTime, ctx, errors);
       if (!isValidIsoDate(item.validFrom) || !isValidIsoDate(item.validUntil) || item.validFrom > item.validUntil) {
         errors.push(`${ctx}: vigencia validFrom/validUntil inválida.`);
+      } else {
+        for (const exDate of item.exceptions || []) {
+          if (!isValidIsoDate(exDate)) {
+            errors.push(`${ctx}: excepción "${exDate}" inválida (esperado YYYY-MM-DD).`);
+          } else if (exDate < item.validFrom || exDate > item.validUntil) {
+            errors.push(`${ctx}: excepción "${exDate}" fuera de la vigencia del turno fijo.`);
+          } else if (getWeekdayFromIsoDate(exDate) !== item.weekday) {
+            errors.push(`${ctx}: excepción "${exDate}" no corresponde al día de semana del turno fijo.`);
+          }
+        }
       }
       if (!Array.isArray(item.exceptions)) {
         errors.push(`${ctx}: exceptions debe ser un arreglo.`);
       } else {
+        const uniqueExceptions = new Set();
         for (const exDate of item.exceptions) {
-          if (!isValidIsoDate(exDate)) {
-            errors.push(`${ctx}: excepción "${exDate}" inválida (esperado YYYY-MM-DD).`);
+          if (uniqueExceptions.has(exDate)) {
+            errors.push(`${ctx}: contiene excepción duplicada "${exDate}".`);
           }
+          uniqueExceptions.add(exDate);
         }
+      }
+      if (typeof item.active !== "boolean") {
+        errors.push(`${ctx}: active debe ser booleano.`);
       }
       if (!item.customer || !isNonEmptyString(item.customer.name) || !isNonEmptyString(item.customer.phone)) {
         errors.push(`${ctx}: customer.name y customer.phone son obligatorios.`);
