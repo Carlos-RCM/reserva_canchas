@@ -71,9 +71,10 @@ function createAdminTile({ iconPaths, badgeText, title, description, onClick }) 
   iconBox.appendChild(createSvgIcon(iconPaths));
 
   btn.appendChild(iconBox);
-  btn.appendChild(el("span", "admin-tile__badge", badgeText));
+  btn.appendChild(el("span", "admin-tile__badge num-tabular", badgeText));
   btn.appendChild(el("h2", "admin-tile__title", title));
   btn.appendChild(el("p", "admin-tile__desc", description));
+  btn.appendChild(el("span", "admin-tile__cta", "Abrir configuración →"));
   btn.addEventListener("click", onClick);
   return btn;
 }
@@ -872,19 +873,21 @@ export function renderAdminView(container, store, context) {
   container.replaceChildren();
 
   const section = el("section", "section-block");
-  section.appendChild(el("h1", "section-title", "Administración del Predio"));
-  section.appendChild(
+  const header = el("div", "section-header");
+  const titles = el("div", "section-header__titles");
+  titles.appendChild(el("h1", "section-title", "Administración del Predio"));
+  titles.appendChild(
     el(
       "p",
       "section-lead",
-      "Selecciona una tarjeta para abrir su formulario correspondiente en una ventana emergente."
+      "Selecciona una tarjeta para abrir su formulario de configuración en una ventana modal."
     )
   );
-  section.appendChild(
-    createMessageBanner("info", "Aviso de alcance:", [
-      "Este panel opera en el navegador local (localStorage) y no equivale a autenticación segura ni sincroniza entre dispositivos."
-    ])
+  header.appendChild(titles);
+  header.appendChild(
+    el("span", "demo-chip", "Panel local · No equivale a autenticación segura")
   );
+  section.appendChild(header);
 
   const tilesGrid = el("div", "admin-tile-grid");
 

@@ -1,54 +1,80 @@
 :root {
-  /* Paleta base */
-  --color-bg: #f4f7f5;
+  /* === Identidad Visual Deportiva (Tablero / Marcador Limpio) === */
+  --color-bg: #eff4f1;
   --color-surface: #ffffff;
-  --color-surface-alt: #eef3ef;
-  --color-border: #cfd9d2;
-  --color-text: #14221b;
-  --color-text-muted: #46594e;
+  --color-surface-alt: #e6eee9;
+  --color-surface-elevated: #f8fbf9;
+  --color-border: #ccd8d0;
+  --color-border-strong: #aebfb4;
+  --color-text: #102119;
+  --color-text-muted: #485d52;
 
-  /* Marca y acciones */
-  --color-primary: #0f6b43;
-  --color-primary-hover: #0a5233;
-  --color-primary-soft: #e3f4ec;
-  --color-focus: #005fcc;
+  /* Marca principal (Cancha / Esmeralda) */
+  --color-primary: #0b6e45;
+  --color-primary-hover: #085535;
+  --color-primary-soft: #dff4e9;
+  --color-accent-dark: #0f241b;
+  --color-focus: #0a66c2;
 
-  /* Estados de grilla (alto contraste WCAG AA) */
-  --color-free-bg: #e7f6ec;
-  --color-free-text: #0f5c35;
-  --color-free-border: #8ad0a8;
+  /* Estados semánticos de grilla horaria (WCAG AA) */
+  --color-free-bg: #eaf9f0;
+  --color-free-text: #0b5a34;
+  --color-free-border: #7fd1a3;
+  --color-free-accent: #109457;
 
-  --color-reserved-bg: #e7effb;
-  --color-reserved-text: #164486;
-  --color-reserved-border: #91b5ea;
+  --color-reserved-bg: #ebf2fc;
+  --color-reserved-text: #174485;
+  --color-reserved-border: #96b8eb;
+  --color-reserved-accent: #2c68c4;
 
-  --color-blocked-bg: #fdeaea;
+  --color-blocked-bg: #fdecec;
   --color-blocked-text: #8c1d1d;
   --color-blocked-border: #eba3a3;
+  --color-blocked-accent: #c83333;
 
-  --color-fixed-bg: #fef4e2;
+  --color-fixed-bg: #fef5e4;
   --color-fixed-text: #7c4700;
   --color-fixed-border: #edc37a;
+  --color-fixed-accent: #cc7a00;
+
+  --color-offhours-bg: #f3f5f4;
+  --color-offhours-text: #62726a;
+  --color-offhours-border: #d8e0db;
+
+  /* Estados semánticos de pago */
+  --color-paid-bg: #e4f7ec;
+  --color-paid-text: #0b5a34;
+  --color-paid-border: #7fd1a3;
+
+  --color-partial-bg: #fef5e4;
+  --color-partial-text: #7c4700;
+  --color-partial-border: #edc37a;
+
+  --color-unpaid-bg: #fdecec;
+  --color-unpaid-text: #8c1d1d;
+  --color-unpaid-border: #eba3a3;
 
   /* Alertas */
-  --color-info-bg: #e8f1fa;
+  --color-info-bg: #ebf3fc;
   --color-info-border: #9dc0e6;
   --color-info-text: #123e6b;
-  --color-warn-bg: #fff6db;
+  --color-warn-bg: #fff7df;
   --color-warn-border: #e5c46b;
   --color-warn-text: #684a00;
 
-  /* Tipografía y espaciado */
-  --font-sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --shadow-sm: 0 1px 3px rgba(16, 32, 24, 0.08);
+  /* Tipografía, radios y elevación */
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-xs: 0 1px 2px rgba(14, 32, 23, 0.05);
+  --shadow-sm: 0 2px 6px rgba(14, 32, 23, 0.07);
+  --shadow-md: 0 10px 24px rgba(14, 32, 23, 0.11);
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-5: 1.5rem;
   --space-6: 2rem;
-  --container-max: 1180px;
+  --container-max: 1220px;
 }

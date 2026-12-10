@@ -7,11 +7,12 @@ Completar después de cada PR integrado con datos reales.
 | 2026-12-08 | Carlos-RCM | #1 | PR #3 (`c4bdfde`) | `88490d4` | Fase 0 (A): esquema v1.0.0, semilla `data/datos.json`, validaciones base y docs | `npm test` (9/9) |
 | 2026-12-09 | Carlos-RCM | #2 | `22a3aa0` | `33fb7eb` | Fase 0 (B): shell HTML5, estilos responsive, router y grilla semilla | `npm test` (9/9) |
 | 2026-12-09 | Carlos-RCM | — (por fase) | Merge `0182fc2` (`feature/cr-fase1-mvp`) | `1474780` | Fase 1: MVP disponibilidad, reservas, pagos, modales, admin visual, localStorage, backup y reportes | `npm test` (16/16) |
-| 2026-12-09 | Carlos-RCM | — (por fase) | Pendiente (`feature/cr-fase2-turnos-bloqueos`) | Pendiente de commit | Fase 2: turnos fijos completos, excepciones, impacto climático, reprogramación, calendario semanal e historial | `npm test` (20/20) |
-| Pendiente | Integrante B | — | — | — | Pendiente de revisión y mejoras | — |
+| 2026-12-09 | Carlos-RCM | — (por fase) | Merge `b3f6105` (`feature/cr-fase2-turnos-bloqueos`) | `9b6119c` | Fase 2: turnos fijos completos, excepciones, impacto climático, reprogramación, calendario semanal e historial | `npm test` (20/20) |
+| 2026-12-09 | Carlos-RCM | — (mejoras UI) | Pendiente (`feature/cr-mejoras-visuales`) | Pendiente de commit | Rediseño visual deportivo, sistema CSS, modales por bloques, barra compacta, finanzas tabulares y reportes con barras | `npm test` (20/20) |
+| Pendiente | Integrante B | — | — | — | Pendiente de revisión y Fase 3 | — |
 
 Contador real verificado en `git log`:
-- Carlos-RCM: 3 commits propios mergeados en `main` (`88490d4`, `33fb7eb`, `1474780`) + Fase 2 lista para commit en `feature/cr-fase2-turnos-bloqueos`.
+- Carlos-RCM: 4 commits propios mergeados en `main` (`88490d4`, `33fb7eb`, `1474780`, `9b6119c`) + mejoras visuales listas en `feature/cr-mejoras-visuales`.
 - Integrante B: 0/3 commits propios documentados (pendiente de revisión y aportes).
 
 Actualizar solo con commits reales visibles en GitHub. No contar merges vacíos como aportes.

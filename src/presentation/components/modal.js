@@ -1,5 +1,5 @@
 /**
- * Componente Modal accesible basado en <dialog> reutilizado por todas las vistas.
+ * Componente Modal accesible basado en <dialog> con cabecera y pie fijos (rediseño UI).
  */
 
 import { el } from "./status-legend.js";
@@ -42,10 +42,26 @@ export function createModalManager(dialogElement) {
     header.appendChild(closeBtn);
 
     const body = el("div", "app-modal__body");
-    renderContent(body, { close });
+    const footer = el("div", "app-modal__footer no-print");
+    footer.hidden = true;
+
+    function setFooter(nodes) {
+      footer.replaceChildren();
+      const list = Array.isArray(nodes) ? nodes : [nodes];
+      const valid = list.filter(Boolean);
+      if (valid.length === 0) {
+        footer.hidden = true;
+        return;
+      }
+      for (const n of valid) footer.appendChild(n);
+      footer.hidden = false;
+    }
+
+    renderContent(body, { close, setFooter });
 
     dialogElement.appendChild(header);
     dialogElement.appendChild(body);
+    dialogElement.appendChild(footer);
 
     if (!dialogElement.open) {
       dialogElement.showModal();

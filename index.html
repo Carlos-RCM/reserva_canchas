@@ -57,13 +57,22 @@
       </div>
     </header>
 
-    <main id="app-main" class="container main-content" tabindex="-1">
-      <div class="banner banner--info no-print" role="status">
-        <strong>Alcance local (Fase 2):</strong> Incluye calendario semanal, turnos fijos, excepciones,
-        bloqueos climáticos y reprogramaciones guardados en <code>localStorage</code> de este
-        navegador. Sin sincronización multiusuario ni verificación bancaria automática.
+    <div class="scope-bar no-print" role="status">
+      <div class="container scope-bar__inner">
+        <span class="scope-bar__summary">
+          <strong>Modo local:</strong> Persistencia en <code>localStorage</code> · Respaldo <code>.json</code> · Sin sincronización multiusuario
+        </span>
+        <details class="scope-details">
+          <summary>Ver alcance técnico</summary>
+          <p class="scope-details__text">
+            Los datos iniciales provienen de <code>data/datos.json</code> (demostrativos editables).
+            Los cambios se guardan únicamente en este navegador y los pagos por QR/transferencia son registros manuales sin verificación bancaria automática.
+          </p>
+        </details>
       </div>
+    </div>
 
+    <main id="app-main" class="container main-content" tabindex="-1">
       <div id="app-feedback" aria-live="polite"></div>
       <div id="app-view">
         <p class="empty-state">Cargando catálogo inicial del predio...</p>
