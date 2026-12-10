@@ -29,10 +29,10 @@
 
 No presentar pruebas en una sola pestaña como garantía de concurrencia entre dispositivos.
 
-## Estado actual (Fase 2)
-Ejecutables vía `npm test` (`node --test tests/**/*.test.js`, 21 pruebas automatizadas):
+## Estado actual (Fase 3)
+Ejecutables vía `npm test` (`node --test tests/**/*.test.js`, 23 pruebas automatizadas):
 - `tests/domain/schema.test.js`: validación de fechas/horas, aceptación de `data/datos.json`, rechazo de IDs duplicados, referencias rotas, canchas polifuncionales sin modalidades, horarios invertidos, montos inválidos y proyección de los 4 estados (`Libre`, `Reservado`, `Bloqueado`, `Fijo`) en `buildCourtSeedTimeline`.
 - `tests/domain/phase1-business.test.js`: intervalos semiabiertos `[inicio, fin)`, reservas consecutivas válidas vs. cruces parciales/totales, canchas distintas simultáneas, bloqueos, turnos fijos y excepciones, cancha inactiva y fuera de horario, prioridad promocional y franjas mixtas, aceptación obligatoria de normas, pagos parciales/totales sin exceder saldo, cancelación liberando horario con historial, administración de canchas y reportes básicos.
 - `tests/domain/phase2-operations.test.js`: expansión de ocurrencias de turnos fijos, detección de conflictos y omisión opcional de fechas ocupadas como excepciones, alta/retiro de excepciones validado, pausa/reactivación de series, detección de impacto de bloqueos climáticos, reprogramación bajo políticas `KEEP_ORIGINAL_PRICE` y `RECALCULATE_RATE` con historial, calendario semanal de 7 días y filtros ampliados.
-- `tests/application/catalog-store.test.js`: persistencia y recarga en `localStorage`, recuperación ante JSON corrupto almacenado, exportación/importación JSON rechazando archivos corruptos o con conflictos sin perder el estado vigente, y exportación CSV UTF-8 de reportes con filtros aplicados.
+- `tests/application/catalog-store.test.js`: persistencia y recarga en `localStorage`, recuperación ante JSON corrupto almacenado, exportación/importación JSON rechazando archivos corruptos, versiones incompatibles, recurrencias inválidas o solapadas, pagos inconsistentes y conflictos sin perder el estado vigente, además de exportación CSV UTF-8 de reportes con filtros aplicados.
 - `tests/infrastructure/seed-data.test.js`: manejo seguro de JSON corrupto en `parseSeedJson`, carga integral vía `loadInitialCatalog` y formato `BOB`/`America/La_Paz` en `clock.js`.
