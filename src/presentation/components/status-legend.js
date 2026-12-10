@@ -10,6 +10,7 @@ import {
   PRICING_TYPE,
   RESERVATION_STATUS
 } from "../../domain/schema.js";
+import { formatCurrencyBob } from "../../infrastructure/clock.js";
 
 export const SLOT_STATE_META = Object.freeze({
   [GRID_SLOT_STATE.FREE]: { label: "Libre", badgeClass: "badge--free" },
@@ -53,9 +54,6 @@ export const BLOCK_REASON_LABELS = Object.freeze({
   [BLOCK_REASON.OTHER]: "Otro"
 });
 
-/**
- * Crea un elemento DOM con clase y texto seguro.
- */
 export function el(tag, className = "", text = "") {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -63,17 +61,101 @@ export function el(tag, className = "", text = "") {
   return node;
 }
 
-/**
- * Renderiza la leyenda oficial de estados de la grilla.
- */
+export function findEntityName(list, id) {
+  const found = (list || []).find((item) => item.id === id);
+  return found ? found.name : id;
+}
+
+export function createFieldGroup(labelText, controlId, controlEl) {
+  const group = el("div", "field-group");
+  const label = el("label", "field-label", labelText);
+  label.setAttribute("for", controlId);
+  controlEl.id = controlId;
+  if (!controlEl.className) controlEl.className = "field-control";
+  group.appendChild(label);
+  group.appendChild(controlEl);
+  return group;
+}
+
+export function createMessageBanner(type, title, messages = []) {
+  const cssType =
+    type === "error"
+      ? "banner--error"
+      : type === "success"
+        ? "banner--success"
+        : type === "warn"
+          ? "banner--warn"
+          : "banner--info";
+
+  const box = el("div", `banner ${cssType}`);
+  box.setAttribute("role", type === "error" ? "alert" : "status");
+  box.appendChild(el("strong", "", title));
+  if (messages.length === 1) {
+    box.appendChild(el("span", "", ` ${messages[0]}`));
+  } else if (messages.length > 1) {
+    const ul = el("ul", "meta-list");
+    for (const msg of messages) {
+      ul.appendChild(el("li", "", msg));
+    }
+    box.appendChild(ul);
+  }
+  return box;
+}
+
 export function createStatusLegend() {
   const list = el("ul", "legend-list");
   list.setAttribute("aria-label", "Leyenda de estados de horario");
-
   for (const meta of Object.values(SLOT_STATE_META)) {
     const item = el("li", "legend-item");
     item.appendChild(el("span", `badge ${meta.badgeClass}`, meta.label));
     list.appendChild(item);
   }
   return list;
+}
+
+export function createPrintableReceiptCard(catalog, reservation, onClose) {
+  const symbol = catalog.venue?.currencySymbol || "Bs";
+  const balanceMinor = Math.max(0, reservation.totalMinor - reservation.paidMinor);
+  const card = el("section", "receipt-card");
+  card.setAttribute("aria-label", "Comprobante de reserva");
+
+  card.appendChild(el("h2", "", `Comprobante de reserva · ${reservation.id}`));
+  card.appendChild(el("p", "slot-detail", catalog.venue.name));
+
+  const list = el("ul", "meta-list");
+  list.appendChild(el("li", "", `Cancha: ${findEntityName(catalog.courts, reservation.courtId)}`));
+  list.appendChild(el("li", "", `Modalidad: ${findEntityName(catalog.sports, reservation.sportId)}`));
+  list.appendChild(el("li", "", `Fecha y horario: ${reservation.date} · ${reservation.startTime}–${reservation.endTime}`));
+  list.appendChild(el("li", "", `Cliente: ${reservation.customer.name} (${reservation.customer.phone})`));
+  list.appendChild(
+    el("li", "", `Estado reserva: ${RESERVATION_STATUS_LABELS[reservation.status] || reservation.status}`)
+  );
+  list.appendChild(
+    el("li", "", `Estado pago: ${PAYMENT_STATUS_LABELS[reservation.paymentStatus] || reservation.paymentStatus}`)
+  );
+  list.appendChild(el("li", "", `Total: ${formatCurrencyBob(reservation.totalMinor, symbol)}`));
+  list.appendChild(
+    el("li", "", `Anticipo requerido (${catalog.venue.advancePercentage}%): ${formatCurrencyBob(reservation.advanceRequiredMinor, symbol)}`)
+  );
+  list.appendChild(el("li", "", `Pagado: ${formatCurrencyBob(reservation.paidMinor, symbol)}`));
+  list.appendChild(el("li", "", `Saldo pendiente: ${formatCurrencyBob(balanceMinor, symbol)}`));
+  list.appendChild(
+    el("li", "", `Normas aceptadas: ${(reservation.acceptedRuleIds || []).join(", ") || "Ninguna"} (${reservation.acceptedAt || "-"})`)
+  );
+  card.appendChild(list);
+
+  const actions = el("div", "form-actions no-print");
+  const printBtn = el("button", "btn btn--primary", "Imprimir comprobante");
+  printBtn.type = "button";
+  printBtn.addEventListener("click", () => window.print());
+
+  actions.appendChild(printBtn);
+  if (typeof onClose === "function") {
+    const closeBtn = el("button", "btn", "Cerrar");
+    closeBtn.type = "button";
+    closeBtn.addEventListener("click", onClose);
+    actions.appendChild(closeBtn);
+  }
+  card.appendChild(actions);
+  return card;
 }

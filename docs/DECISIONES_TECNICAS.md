@@ -13,6 +13,10 @@
 | DT-09 | Montos en centavos enteros (`*Minor`) para evitar errores de coma flotante | Adoptada en Fase 0 (`schema.js`, `datos.json`) |
 | DT-10 | Versionado de esquema (`schemaVersion: "1.0.0"`) en catálogo JSON | Adoptada en Fase 0 (`schema.js`, `datos.json`) |
 | DT-11 | Runner nativo `node --test` (ES Modules, cero dependencias externas) | Adoptada en Fase 0 (`package.json`) |
+| DT-12 | Tarifa prorrateada por `defaultSlotDuration` cuando una reserva cruza franjas | Adoptada en Fase 1 (`pricing.js`) |
+| DT-13 | Redondeo de anticipo con `Math.round((total * %) / 100)` en centavos | Adoptada en Fase 1 (`pricing.js`) |
+| DT-14 | Estado operativo de reserva independiente del estado de pago | Adoptada en Fase 1 (`reservation.js`, `payment.js`) |
+| DT-15 | Clave localStorage `reserva_canchas_el_alto_v1` con recuperación segura ante corrupción | Adoptada en Fase 1 (`storage-repository.js`) |
 
 ## Valores demo configurables usados en Fase 0
 - Anticipo demo: `30%` (`venue.advancePercentage: 30`), duración de bloque: `60` minutos, prioridad de tarifas: `PROMOTIONAL_FIRST`.

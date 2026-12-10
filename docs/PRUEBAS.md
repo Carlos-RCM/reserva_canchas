@@ -29,7 +29,9 @@
 
 No presentar pruebas en una sola pestaña como garantía de concurrencia entre dispositivos.
 
-## Estado actual (Fase 0)
-Ejecutables vía `npm test` (`node --test tests/**/*.test.js`):
+## Estado actual (Fase 1)
+Ejecutables vía `npm test` (`node --test tests/**/*.test.js`, 16 pruebas automatizadas):
 - `tests/domain/schema.test.js`: validación de fechas/horas, aceptación de `data/datos.json`, rechazo de IDs duplicados, referencias rotas, canchas polifuncionales sin modalidades, horarios invertidos, montos inválidos y proyección de los 4 estados (`Libre`, `Reservado`, `Bloqueado`, `Fijo`) en `buildCourtSeedTimeline`.
+- `tests/domain/phase1-business.test.js`: intervalos semiabiertos `[inicio, fin)`, reservas consecutivas válidas vs. cruces parciales/totales, canchas distintas simultáneas, bloqueos, turnos fijos y excepciones, cancha inactiva y fuera de horario, prioridad promocional y franjas mixtas, aceptación obligatoria de normas, pagos parciales/totales, separación de estados, cancelación liberando horario con historial, administración de canchas y reportes básicos.
+- `tests/application/catalog-store.test.js`: persistencia y recarga en `localStorage`, recuperación ante JSON corrupto almacenado, exportación/importación JSON rechazando archivos corruptos o con conflictos sin perder el estado vigente.
 - `tests/infrastructure/seed-data.test.js`: manejo seguro de JSON corrupto en `parseSeedJson`, carga integral vía `loadInitialCatalog` y formato `BOB`/`America/La_Paz` en `clock.js`.

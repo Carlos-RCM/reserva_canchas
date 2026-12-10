@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { createCatalogStore } from "../../src/application/catalog-store.js";
+import { validateCatalogSnapshot } from "../../src/domain/schema.js";
+import { exportCatalogBackup, validateBackupImport } from "../../src/infrastructure/backup.js";
+import { createLocalStorageRepository } from "../../src/infrastructure/storage-repository.js";
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem(key) {
+      return map.has(key) ? map.get(key) : null;
+    },
+    setItem(key, value) {
+      map.set(key, String(value));
+    }
+  };
+}
+
+async function loadSeed() {
+  const raw = await readFile(new URL("../../data/datos.json", import.meta.url), "utf8");
+  return JSON.parse(raw);
+}
+
+test("localStorage persiste cambios al recargar y se recupera de datos corruptos", async () => {
+  const seed = await loadSeed();
+  const storage = createMemoryStorage();
+
+  const repo1 = createLocalStorageRepository({
+    storage,
+    fallbackCatalog: seed,
+    validateSnapshot: validateCatalogSnapshot
+  });
+  const store1 = createCatalogStore({
+    repository: repo1,
+    clock: { nowIso: () => "2026-12-09T10:00:00-04:00" }
+  });
+
+  const quote = store1.quoteReservation({
+    courtId: "cancha-1",
+    sportId: "futbol-7",
+    date: "2026-12-09",
+    startTime: "18:00",
+    endTime: "19:00"
+  });
+  const created = store1.createReservation({
+    id: "res-persist-1",
+    courtId: "cancha-1",
+    sportId: "futbol-7",
+    date: "2026-12-09",
+    startTime: "18:00",
+    endTime: "19:00",
+    customerName: "Cliente Persistente",
+    customerPhone: "72222222",
+    acceptedRules: true,
+    acceptedRuleIds: quote.rules.map((r) => r.id)
+  });
+  assert.equal(created.ok, true);
+
+  // Simular recarga con el mismo storage
+  const repo2 = createLocalStorageRepository({
+    storage,
+    fallbackCatalog: seed,
+    validateSnapshot: validateCatalogSnapshot
+  });
+  const loaded2 = repo2.load();
+  assert.equal(loaded2.source, "localStorage");
+  assert.ok(loaded2.catalog.reservations.some((r) => r.id === "res-persist-1"));
+
+  // Corromper storage manualmente y verificar recuperación sin excepción
+  storage.setItem("reserva_canchas_el_alto_v1", "{ corrupto");
+  const recovered = repo2.load();
+  assert.equal(recovered.source, "seed-recovered");
+  assert.ok(recovered.warning.includes("corruptos"));
+});
+
+test("backup JSON rechaza archivo corrupto o con solapamientos sin perder estado vigente", async () => {
+  const seed = await loadSeed();
+  const storage = createMemoryStorage();
+  const repo = createLocalStorageRepository({
+    storage,
+    fallbackCatalog: seed,
+    validateSnapshot: validateCatalogSnapshot
+  });
+  const store = createCatalogStore({
+    repository: repo,
+    clock: { nowIso: () => "2026-12-09T10:00:00-04:00" }
+  });
+
+  const validJson = exportCatalogBackup(store.getState().catalog, "2026-12-09T10:00:00-04:00");
+  const validPreview = validateBackupImport(validJson, validateCatalogSnapshot);
+  assert.equal(validPreview.ok, true);
+  assert.equal(validPreview.summary.courtsCount, 3);
+
+  // Archivo corrupto rechazado
+  const corruptPreview = store.previewImportJson("{ roto");
+  assert.equal(corruptPreview.ok, false);
+
+  // Archivo con solapamiento interno rechazado
+  const conflicting = JSON.parse(validJson);
+  conflicting.reservations.push({
+    ...conflicting.reservations[0],
+    id: "res-conflicto-dup"
+  });
+  const conflictPreview = store.previewImportJson(JSON.stringify(conflicting));
+  assert.equal(conflictPreview.ok, false);
+  assert.ok(conflictPreview.errors.some((e) => e.includes("Conflicto")));
+
+  // El catálogo vigente permanece intacto
+  assert.equal(store.getState().catalog.reservations.length, 3);
+});

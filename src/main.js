@@ -1,19 +1,24 @@
 /**
- * Punto de composición de la aplicación (Fase 0).
+ * Punto de composición de la aplicación (Fase 1).
  */
 
+import { createCatalogStore } from "./application/catalog-store.js";
 import { loadInitialCatalog } from "./application/load-initial-catalog.js";
 import { validateCatalogSnapshot } from "./domain/schema.js";
-import { getTodayIsoInLaPaz } from "./infrastructure/clock.js";
+import { getNowIsoInLaPaz } from "./infrastructure/clock.js";
 import { fetchSeedJson } from "./infrastructure/seed-loader.js";
-import { el } from "./presentation/components/status-legend.js";
-import { createRouter } from "./presentation/router.js";
-import { renderAvailabilitySeedView } from "./presentation/views/availability-seed-view.js";
+import { createLocalStorageRepository } from "./infrastructure/storage-repository.js";
+import { createModalManager } from "./presentation/components/modal.js";
 import {
-  renderAdminPreviewView,
-  renderReportsPreviewView,
-  renderReservationsPreviewView
-} from "./presentation/views/phase-roadmap-views.js";
+  createMessageBanner,
+  createPrintableReceiptCard,
+  el
+} from "./presentation/components/status-legend.js";
+import { createRouter } from "./presentation/router.js";
+import { renderAdminView } from "./presentation/views/admin-view.js";
+import { renderAvailabilityView } from "./presentation/views/availability-view.js";
+import { renderReportsView } from "./presentation/views/reports-view.js";
+import { renderReservationsView } from "./presentation/views/reservations-view.js";
 
 function setupMobileNavToggle() {
   const toggleBtn = document.getElementById("nav-toggle");
@@ -34,21 +39,6 @@ function setupMobileNavToggle() {
   });
 }
 
-function renderErrors(feedbackContainer, errors) {
-  feedbackContainer.replaceChildren();
-  if (!errors || errors.length === 0) return;
-
-  const box = el("div", "banner banner--error");
-  box.setAttribute("role", "alert");
-  box.appendChild(el("strong", "", "No se pudo cargar el catálogo inicial:"));
-  const list = el("ul", "meta-list");
-  for (const message of errors) {
-    list.appendChild(el("li", "", message));
-  }
-  box.appendChild(list);
-  feedbackContainer.appendChild(box);
-}
-
 async function bootstrap() {
   setupMobileNavToggle();
 
@@ -57,14 +47,18 @@ async function bootstrap() {
   const navElement = document.getElementById("main-nav");
   const venueTitle = document.getElementById("venue-title");
   const venueMeta = document.getElementById("venue-meta");
+  const headerReceiptBtn = document.getElementById("header-receipt-btn");
+  const modal = createModalManager(document.getElementById("app-modal"));
 
-  const result = await loadInitialCatalog({
+  const seedResult = await loadInitialCatalog({
     loadSeed: () => fetchSeedJson("./data/datos.json"),
     validateSnapshot: validateCatalogSnapshot
   });
 
-  if (!result.ok) {
-    renderErrors(feedbackContainer, result.errors);
+  if (!seedResult.ok) {
+    feedbackContainer.replaceChildren(
+      createMessageBanner("error", "No se pudo cargar data/datos.json:", seedResult.errors)
+    );
     viewContainer.replaceChildren(
       el(
         "p",
@@ -75,28 +69,103 @@ async function bootstrap() {
     return;
   }
 
-  const catalog = result.catalog;
-  if (venueTitle) {
-    venueTitle.textContent = catalog.venue.name;
-  }
-  if (venueMeta) {
-    venueMeta.textContent = `${catalog.venue.city || "El Alto"} · Zona ${catalog.venue.timezone} · Moneda ${catalog.venue.currency} (${catalog.venue.currencySymbol || "Bs"})`;
+  const repository = createLocalStorageRepository({
+    fallbackCatalog: seedResult.catalog,
+    validateSnapshot: validateCatalogSnapshot
+  });
+
+  const store = createCatalogStore({
+    repository,
+    clock: { nowIso: () => getNowIsoInLaPaz() }
+  });
+
+  const uiState = {
+    gridDate: seedResult.catalog.reservations?.[0]?.date || "",
+    gridCourtFilter: "ALL",
+    filterCourt: "ALL",
+    filterStatus: "ALL",
+    repCourt: "ALL",
+    lastReceipt: null
+  };
+
+  function openReceiptModal(reservation) {
+    if (!reservation) return;
+    const { catalog } = store.getState();
+    const latest =
+      (catalog.reservations || []).find((r) => r.id === reservation.id) || reservation;
+    modal.open({
+      title: `Comprobante de reserva · ${latest.id}`,
+      subtitle: catalog.venue.name,
+      renderContent(body, { close }) {
+        body.appendChild(createPrintableReceiptCard(catalog, latest, close));
+      }
+    });
   }
 
-  const seedDefaultDate = catalog.reservations?.[0]?.date || getTodayIsoInLaPaz();
+  function syncHeaderReceiptButton() {
+    if (!headerReceiptBtn) return;
+    if (uiState.lastReceipt) {
+      headerReceiptBtn.hidden = false;
+      headerReceiptBtn.textContent = "Último comprobante";
+    } else {
+      headerReceiptBtn.hidden = true;
+    }
+  }
+
+  if (headerReceiptBtn) {
+    headerReceiptBtn.addEventListener("click", () => {
+      openReceiptModal(uiState.lastReceipt);
+    });
+  }
+
+  function setLastReceipt(reservation) {
+    uiState.lastReceipt = reservation;
+    syncHeaderReceiptButton();
+  }
+
+  let currentRoute = "disponibilidad";
+  const context = {
+    uiState,
+    modal,
+    openReceiptModal,
+    setLastReceipt
+  };
+
+  function syncHeader(catalog) {
+    if (venueTitle) venueTitle.textContent = catalog.venue.name;
+    if (venueMeta) {
+      venueMeta.textContent = `${catalog.venue.city || "El Alto"} · Zona ${catalog.venue.timezone} · Moneda ${catalog.venue.currency} (${catalog.venue.currencySymbol || "Bs"})`;
+    }
+    syncHeaderReceiptButton();
+  }
+
+  function renderCurrentRoute() {
+    const state = store.getState();
+    syncHeader(state.catalog);
+    if (state.warning) {
+      feedbackContainer.replaceChildren(createMessageBanner("warn", "Aviso localStorage:", [state.warning]));
+    } else {
+      feedbackContainer.replaceChildren();
+    }
+
+    if (currentRoute === "reservas") {
+      renderReservationsView(viewContainer, store, context);
+    } else if (currentRoute === "admin") {
+      renderAdminView(viewContainer, store, context);
+    } else if (currentRoute === "reportes") {
+      renderReportsView(viewContainer, store, uiState);
+    } else {
+      renderAvailabilityView(viewContainer, store, context);
+    }
+  }
+
+  store.subscribe(() => renderCurrentRoute());
 
   const router = createRouter({
     navElement,
     onRouteChange(route) {
-      if (route === "reservas") {
-        renderReservationsPreviewView(viewContainer, catalog);
-      } else if (route === "admin") {
-        renderAdminPreviewView(viewContainer, catalog);
-      } else if (route === "reportes") {
-        renderReportsPreviewView(viewContainer);
-      } else {
-        renderAvailabilitySeedView(viewContainer, catalog, seedDefaultDate);
-      }
+      currentRoute = route;
+      renderCurrentRoute();
     }
   });
 
