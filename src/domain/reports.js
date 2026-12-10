@@ -2,7 +2,12 @@
  * Reportes puros de ocupación, ingresos cobrados y saldos por cobrar (Fase 1).
  */
 
-import { PAYMENT_METHOD, RESERVATION_STATUS, parseTimeToMinutes } from "./schema.js";
+import {
+  PAYMENT_METHOD,
+  RESERVATION_STATUS,
+  isValidIsoDate,
+  parseTimeToMinutes
+} from "./schema.js";
 
 function inDateRange(date, dateFrom, dateTo) {
   if (dateFrom && date < dateFrom) return false;
@@ -15,6 +20,15 @@ function durationSlots(startTime, endTime, slotMinutes) {
   const e = parseTimeToMinutes(endTime);
   if (s === null || e === null || s >= e) return 0;
   return (e - s) / slotMinutes;
+}
+
+function countDaysInclusive(dateFrom, dateTo, fallbackDates) {
+  if (isValidIsoDate(dateFrom) && isValidIsoDate(dateTo) && dateFrom <= dateTo) {
+    const start = Date.parse(`${dateFrom}T00:00:00Z`);
+    const end = Date.parse(`${dateTo}T00:00:00Z`);
+    return Math.floor((end - start) / 86400000) + 1;
+  }
+  return new Set(fallbackDates).size || 1;
 }
 
 /**
@@ -33,6 +47,19 @@ export function buildBasicReports(catalog, { dateFrom = "", dateTo = "", courtId
   const activeReservations = relevantReservations.filter(
     (r) => r.status !== RESERVATION_STATUS.CANCELLED
   );
+
+  const statusCounts = {
+    [RESERVATION_STATUS.PENDING]: 0,
+    [RESERVATION_STATUS.CONFIRMED]: 0,
+    [RESERVATION_STATUS.COMPLETED]: 0,
+    [RESERVATION_STATUS.CANCELLED]: 0,
+    [RESERVATION_STATUS.NO_SHOW]: 0
+  };
+  for (const reservation of relevantReservations) {
+    if (Object.prototype.hasOwnProperty.call(statusCounts, reservation.status)) {
+      statusCounts[reservation.status] += 1;
+    }
+  }
 
   const relevantResIds = new Set(relevantReservations.map((r) => r.id));
   const relevantPayments = (catalog.payments || []).filter((p) =>
@@ -77,6 +104,20 @@ export function buildBasicReports(catalog, { dateFrom = "", dateTo = "", courtId
       (sum, r) => sum + Math.max(0, r.totalMinor - r.paidMinor),
       0
     );
+    const openingStart = parseTimeToMinutes(court.openingHours?.start);
+    const openingEnd = parseTimeToMinutes(court.openingHours?.end);
+    const daysInRange = countDaysInclusive(
+      dateFrom,
+      dateTo,
+      activeReservations.filter((r) => r.courtId === court.id).map((r) => r.date)
+    );
+    const courtAvailableSlots =
+      court.active && openingStart !== null && openingEnd !== null && openingEnd > openingStart
+        ? ((openingEnd - openingStart) / slotMinutes) * daysInRange
+        : 0;
+    const occupancyPct = courtAvailableSlots > 0
+      ? Math.min(100, Math.round((reservedSlots / courtAvailableSlots) * 100))
+      : 0;
 
     return {
       courtId: court.id,
@@ -84,16 +125,42 @@ export function buildBasicReports(catalog, { dateFrom = "", dateTo = "", courtId
       active: court.active,
       reservationCount: courtRes.length,
       reservedSlots,
+      availableSlots: courtAvailableSlots,
+      occupancyPct,
       blockedSlots,
       collectedMinor: courtIncomeMinor,
       pendingMinor: courtPendingMinor
     };
   });
 
+  const bySport = {};
+  for (const reservation of activeReservations) {
+    const sportId = reservation.sportId || "SIN_MODALIDAD";
+    if (!bySport[sportId]) {
+      bySport[sportId] = {
+        sportId,
+        reservationCount: 0,
+        reservedSlots: 0,
+        collectedMinor: 0,
+        pendingMinor: 0
+      };
+    }
+    bySport[sportId].reservationCount += 1;
+    bySport[sportId].reservedSlots += durationSlots(
+      reservation.startTime,
+      reservation.endTime,
+      slotMinutes
+    );
+    bySport[sportId].collectedMinor += reservation.paidMinor;
+    bySport[sportId].pendingMinor += Math.max(0, reservation.totalMinor - reservation.paidMinor);
+  }
+
   return {
     totalReservationsCount: relevantReservations.length,
     activeReservationsCount: activeReservations.length,
     cancelledReservationsCount: relevantReservations.length - activeReservations.length,
+    statusCounts,
+    bySport: Object.values(bySport).sort((a, b) => b.reservedSlots - a.reservedSlots),
     totalBilledMinor,
     totalCollectedMinor,
     totalPendingBalanceMinor,
