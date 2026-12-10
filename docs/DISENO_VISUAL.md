@@ -24,3 +24,7 @@ Documentación del sistema visual deportivo-moderno implementado sobre la rama `
   - Cuadrícula fluida (`repeat(auto-fit, minmax(240px, 1fr))`) de 6 tarjetas-botón (`.admin-tile`) con iconos SVG enmarcados, insignia numérica, descripción inferior y CTA visual de apertura modal.
 - **Reportes (`reports-view.js`):**
   - KPIs con énfasis numérico en `Bs`, barra proporcional **Cobrado vs. Pendiente** (`.progress-track`) y tarjetas con barra proporcional por método manual (`Efectivo`, `Transferencia`, `QR`, `Otro`).
+- **Separación de espacios Cliente / Administrador (`landing-view.js`, `router.js`, `main.js`):**
+  - Pantalla de presentación inicial (`#inicio`) con dos tarjetas-botón prominentes: **Cliente** y **Administrador**.
+  - En modo **Cliente** la navegación expone únicamente **Disponibilidad y Canchas** (más comprobante si aplica y **Cambiar perfil**).
+  - En modo **Administrador** la navegación expone **Reservas y Turnos**, **Administración** y **Reportes** (más comprobante y **Cambiar perfil**). No simula sesiones ni contraseñas; la autenticación real queda diferida a la futura etapa con backend.

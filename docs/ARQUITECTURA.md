@@ -40,11 +40,12 @@ src/
   presentation/
     router.js
     components/{status-legend.js,modal.js}
-    views/{availability-view,reservations-view,admin-view,reports-view}.js
+    views/{landing-view,availability-view,reservations-view,admin-view,reports-view}.js
 tests/
   domain/{schema.test.js,phase1-business.test.js,phase2-operations.test.js}
   application/catalog-store.test.js
   infrastructure/seed-data.test.js
+  presentation/router.test.js
 docs/
 ```
 

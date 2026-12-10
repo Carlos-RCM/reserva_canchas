@@ -19,6 +19,7 @@
 | DT-15 | Clave localStorage `reserva_canchas_el_alto_v1` con recuperación segura ante corrupción | Adoptada en Fase 1 (`storage-repository.js`) |
 | DT-16 | Conflictos al crear turno fijo: rechazar por defecto o permitir marcar fechas ocupadas como `exceptions[]` (`skipConflictingDates`) | Adoptada en Fase 2 (`recurring-booking.js`) |
 | DT-17 | Política configurable de reprogramación por clima (`RECALCULATE_RATE` por defecto o `KEEP_ORIGINAL_PRICE`) con historial en `rescheduleHistory[]` | Adoptada en Fase 2 (`reservation.js`, `datos.json`) |
+| DT-18 | Pantalla inicial de selección de perfil (`Cliente`: `#disponibilidad`; `Administrador`: `#reservas`, `#admin`, `#reportes`) sin sesiones ni autenticación falsa hasta integrar backend | Adoptada en `feature/mejora_organizacion` (`landing-view.js`, `router.js`, `main.js`) |
 
 ## Valores demo configurables usados en Fase 0
 - Anticipo demo: `30%` (`venue.advancePercentage: 30`), duración de bloque: `60` minutos, prioridad de tarifas: `PROMOTIONAL_FIRST`.
