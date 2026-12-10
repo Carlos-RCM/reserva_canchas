@@ -315,6 +315,15 @@ function validateRecurringAndBlocks(data, courtIds, sportIds, errors) {
       }
       if (!Array.isArray(item.exceptions)) {
         errors.push(`${ctx}: exceptions debe ser un arreglo.`);
+      } else {
+        for (const exDate of item.exceptions) {
+          if (!isValidIsoDate(exDate)) {
+            errors.push(`${ctx}: excepción "${exDate}" inválida (esperado YYYY-MM-DD).`);
+          }
+        }
+      }
+      if (!item.customer || !isNonEmptyString(item.customer.name) || !isNonEmptyString(item.customer.phone)) {
+        errors.push(`${ctx}: customer.name y customer.phone son obligatorios.`);
       }
     }
   }

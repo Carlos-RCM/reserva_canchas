@@ -80,8 +80,8 @@ function createAdminTile({ iconPaths, badgeText, title, description, onClick }) 
 
 function openVenueConfigModal(store, modal) {
   modal.open({
-    title: "Anticipo y Prioridad de Tarifas",
-    subtitle: "Define el porcentaje de seña requerido y la precedencia de promociones.",
+    title: "Políticas, Anticipo y Promociones",
+    subtitle: "Define seña requerida, precedencia promocional y política de reprogramación por clima.",
     renderContent(body, { close }) {
       const { catalog } = store.getState();
       const feedback = el("div", "");
@@ -106,8 +106,20 @@ function openVenueConfigModal(store, modal) {
       }
       prioSelect.value = catalog.venue.promotionPriority || "PROMOTIONAL_FIRST";
 
+      const weatherSelect = el("select", "field-control");
+      for (const [val, label] of [
+        ["RECALCULATE_RATE", "Recalcular tarifa según la nueva franja"],
+        ["KEEP_ORIGINAL_PRICE", "Conservar tarifa original ante contingencia climática"]
+      ]) {
+        const opt = el("option", "", label);
+        opt.value = val;
+        weatherSelect.appendChild(opt);
+      }
+      weatherSelect.value = catalog.venue.weatherReschedulePolicy || "RECALCULATE_RATE";
+
       grid.appendChild(createFieldGroup("Porcentaje de anticipo (%)", "modal-cfg-adv", advInput));
       grid.appendChild(createFieldGroup("Prioridad de tarifas", "modal-cfg-prio", prioSelect));
+      grid.appendChild(createFieldGroup("Reprogramación por clima", "modal-cfg-weather", weatherSelect));
 
       const actions = el("div", "form-actions");
       const closeBtn = el("button", "btn", "Cerrar");
@@ -126,7 +138,8 @@ function openVenueConfigModal(store, modal) {
         e.preventDefault();
         const out = store.saveVenueSettings({
           advancePercentage: Number(advInput.value),
-          promotionPriority: prioSelect.value
+          promotionPriority: prioSelect.value,
+          weatherReschedulePolicy: weatherSelect.value
         });
         feedback.replaceChildren(
           out.ok
@@ -613,6 +626,36 @@ function openBlocksModal(store, modal) {
         grid.appendChild(createFieldGroup("Motivo", "modal-b-reason", bReason));
         grid.appendChild(createFieldGroup("Descripción", "modal-b-desc", bDesc));
 
+        const impactBox = el("div", "");
+        function updateImpactPreview() {
+          const impact = store.previewBlockImpact({
+            courtId: bCourt.value,
+            date: bDate.value,
+            startTime: bStart.value,
+            endTime: bEnd.value
+          });
+          impactBox.replaceChildren();
+          const affected = [];
+          for (const r of impact.reservations) {
+            affected.push(`Reserva ${r.id} (${r.customer?.name}, ${r.startTime}–${r.endTime})`);
+          }
+          for (const rb of impact.recurringBookings) {
+            affected.push(`Turno fijo ${rb.id} (${rb.customer?.name}, ${rb.startTime}–${rb.endTime})`);
+          }
+          if (affected.length > 0) {
+            impactBox.appendChild(
+              createMessageBanner(
+                "warn",
+                "Impacto detectado en esta franja (reprograma o agrega excepción desde Reservas):",
+                affected
+              )
+            );
+          }
+        }
+        for (const ctrl of [bCourt, bDate, bStart, bEnd]) {
+          ctrl.addEventListener("change", updateImpactPreview);
+        }
+
         const actions = el("div", "form-actions");
         const closeBtn = el("button", "btn", "Cerrar");
         closeBtn.type = "button";
@@ -623,10 +666,18 @@ function openBlocksModal(store, modal) {
         actions.appendChild(submitBtn);
 
         form.appendChild(grid);
+        form.appendChild(impactBox);
         form.appendChild(actions);
+        updateImpactPreview();
 
         form.addEventListener("submit", (e) => {
           e.preventDefault();
+          const impact = store.previewBlockImpact({
+            courtId: bCourt.value,
+            date: bDate.value,
+            startTime: bStart.value,
+            endTime: bEnd.value
+          });
           const out = store.addBlock({
             courtId: bCourt.value,
             date: bDate.value,
@@ -635,9 +686,19 @@ function openBlocksModal(store, modal) {
             reason: bReason.value,
             description: bDesc.value
           });
-          modalMsg = out.ok
-            ? { type: "success", title: "Bloqueo registrado.", messages: [] }
-            : { type: "error", title: "Error al crear bloqueo:", messages: out.errors };
+          if (!out.ok) {
+            modalMsg = { type: "error", title: "Error al crear bloqueo:", messages: out.errors };
+          } else if (impact.reservations.length > 0 || impact.recurringBookings.length > 0) {
+            modalMsg = {
+              type: "warn",
+              title: "Bloqueo registrado con elementos impactados:",
+              messages: [
+                `${impact.reservations.length} reserva(s) y ${impact.recurringBookings.length} turno(s) fijo(s) coinciden con la franja. Gestiona su reprogramación o excepción desde "Reservas y Turnos".`
+              ]
+            };
+          } else {
+            modalMsg = { type: "success", title: "Bloqueo registrado.", messages: [] };
+          }
           paint();
         });
 
@@ -831,8 +892,8 @@ export function renderAdminView(container, store, context) {
     createAdminTile({
       iconPaths: ADMIN_ICONS.venue,
       badgeText: `Anticipo ${catalog.venue.advancePercentage}%`,
-      title: "Anticipo y Promociones",
-      description: "Configura el porcentaje de anticipo requerido y la prioridad de tarifas.",
+      title: "Políticas y Parámetros",
+      description: "Configura anticipo requerido, prioridad promocional y política climática.",
       onClick: () => openVenueConfigModal(store, modal)
     })
   );

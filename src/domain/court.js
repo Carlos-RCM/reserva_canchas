@@ -2,9 +2,11 @@
  * Reglas puras para administración de canchas polifuncionales, tarifas, normas y bloqueos.
  */
 
+import { doesRecurringApplyOnDate, intervalsOverlap } from "./availability.js";
 import {
   BLOCK_REASON,
   PRICING_TYPE,
+  RESERVATION_STATUS,
   isValidIsoDate,
   parseTimeToMinutes
 } from "./schema.js";
@@ -80,7 +82,10 @@ export function setCourtActive(catalog, courtId, active) {
   };
 }
 
-export function updateVenueConfig(catalog, { advancePercentage, promotionPriority }) {
+export function updateVenueConfig(
+  catalog,
+  { advancePercentage, promotionPriority, weatherReschedulePolicy }
+) {
   const errors = [];
   if (
     typeof advancePercentage !== "number" ||
@@ -96,6 +101,12 @@ export function updateVenueConfig(catalog, { advancePercentage, promotionPriorit
   ) {
     errors.push("Prioridad promocional no reconocida.");
   }
+  if (
+    weatherReschedulePolicy &&
+    !["KEEP_ORIGINAL_PRICE", "RECALCULATE_RATE"].includes(weatherReschedulePolicy)
+  ) {
+    errors.push("Política de reprogramación por clima no reconocida.");
+  }
   if (errors.length > 0) return { ok: false, errors, catalog };
 
   return {
@@ -106,7 +117,9 @@ export function updateVenueConfig(catalog, { advancePercentage, promotionPriorit
       venue: {
         ...catalog.venue,
         advancePercentage,
-        promotionPriority: promotionPriority || catalog.venue.promotionPriority
+        promotionPriority: promotionPriority || catalog.venue.promotionPriority,
+        weatherReschedulePolicy:
+          weatherReschedulePolicy || catalog.venue.weatherReschedulePolicy || "RECALCULATE_RATE"
       }
     }
   };
@@ -183,6 +196,36 @@ export function upsertUsageRule(catalog, input) {
     : [...(catalog.usageRules || []), record];
 
   return { ok: true, errors: [], catalog: { ...catalog, usageRules: nextRules } };
+}
+
+/**
+ * Identifica reservas activas y turnos fijos afectados por un bloqueo en cancha/fecha/franja.
+ */
+export function findImpactedByBlock(catalog, { courtId, date, startTime, endTime }) {
+  const bStart = parseTimeToMinutes(startTime);
+  const bEnd = parseTimeToMinutes(endTime);
+  if (bStart === null || bEnd === null || bStart >= bEnd || !isValidIsoDate(date)) {
+    return { reservations: [], recurringBookings: [] };
+  }
+
+  const reservations = (catalog.reservations || []).filter((res) => {
+    if (res.courtId !== courtId || res.date !== date) return false;
+    if (res.status === RESERVATION_STATUS.CANCELLED || res.status === RESERVATION_STATUS.COMPLETED) {
+      return false;
+    }
+    const rStart = parseTimeToMinutes(res.startTime);
+    const rEnd = parseTimeToMinutes(res.endTime);
+    return rStart !== null && rEnd !== null && intervalsOverlap(bStart, bEnd, rStart, rEnd);
+  });
+
+  const recurringBookings = (catalog.recurringBookings || []).filter((rec) => {
+    if (rec.courtId !== courtId || !doesRecurringApplyOnDate(rec, date)) return false;
+    const fStart = parseTimeToMinutes(rec.startTime);
+    const fEnd = parseTimeToMinutes(rec.endTime);
+    return fStart !== null && fEnd !== null && intervalsOverlap(bStart, bEnd, fStart, fEnd);
+  });
+
+  return { reservations, recurringBookings };
 }
 
 export function createBlock(catalog, input, nowIso) {

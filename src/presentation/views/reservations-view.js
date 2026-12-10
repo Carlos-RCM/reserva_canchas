@@ -1,10 +1,14 @@
 /**
- * Vista de Gestión de Reservas, Estados y Registro Manual de Pagos (Fase 1).
+ * Vista de Gestión de Reservas, Reprogramaciones, Historial, Pagos Manuales y Turnos Fijos (Fase 2).
  */
 
 import { calculateBalanceMinor } from "../../domain/payment.js";
 import { PAYMENT_METHOD, RESERVATION_STATUS } from "../../domain/schema.js";
-import { formatCurrencyBob, parseBobToMinor } from "../../infrastructure/clock.js";
+import {
+  formatCurrencyBob,
+  getTodayIsoInLaPaz,
+  parseBobToMinor
+} from "../../infrastructure/clock.js";
 import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
@@ -100,6 +104,469 @@ function openManualPaymentModal({ store, modal, reservation, symbol, onPaid }) {
   });
 }
 
+function openRescheduleModal({ store, modal, reservation, symbol, onRescheduled }) {
+  const { catalog } = store.getState();
+  const activeCourts = (catalog.courts || []).filter((c) => c.active);
+  const policy = catalog.venue.weatherReschedulePolicy || "RECALCULATE_RATE";
+
+  modal.open({
+    title: `Reprogramar reserva · ${reservation.id}`,
+    subtitle: `Actual: ${findEntityName(catalog.courts, reservation.courtId)} · ${reservation.date} ${reservation.startTime}–${reservation.endTime}`,
+    size: "lg",
+    renderContent(body, { close }) {
+      const errorBox = el("div", "");
+      const form = el("form", "");
+      const grid = el("div", "form-grid");
+
+      const rCourt = el("select", "field-control");
+      for (const c of activeCourts) {
+        const opt = el("option", "", `${c.name} (${c.surface})`);
+        opt.value = c.id;
+        rCourt.appendChild(opt);
+      }
+      rCourt.value =
+        activeCourts.find((c) => c.id === reservation.courtId)?.id || activeCourts[0]?.id || "";
+
+      const rSport = el("select", "field-control");
+      function refreshSports() {
+        const court = activeCourts.find((c) => c.id === rCourt.value);
+        rSport.replaceChildren();
+        for (const sid of court?.sportIds || []) {
+          const opt = el("option", "", findEntityName(catalog.sports, sid));
+          opt.value = sid;
+          rSport.appendChild(opt);
+        }
+        if (court?.sportIds.includes(reservation.sportId)) {
+          rSport.value = reservation.sportId;
+        }
+      }
+      refreshSports();
+
+      const rDate = el("input", "field-control");
+      rDate.type = "date";
+      rDate.required = true;
+      rDate.value = reservation.date;
+
+      const rStart = el("input", "field-control");
+      rStart.type = "time";
+      rStart.required = true;
+      rStart.value = reservation.startTime;
+
+      const rEnd = el("input", "field-control");
+      rEnd.type = "time";
+      rEnd.required = true;
+      rEnd.value = reservation.endTime;
+
+      const rReason = el("input", "field-control");
+      rReason.type = "text";
+      rReason.required = true;
+      rReason.placeholder = "Ej. Granizo: traslado a cancha techada";
+
+      grid.appendChild(createFieldGroup("Nueva cancha", "rsc-court", rCourt));
+      grid.appendChild(createFieldGroup("Modalidad", "rsc-sport", rSport));
+      grid.appendChild(createFieldGroup("Nueva fecha", "rsc-date", rDate));
+      grid.appendChild(createFieldGroup("Inicio", "rsc-start", rStart));
+      grid.appendChild(createFieldGroup("Fin", "rsc-end", rEnd));
+      grid.appendChild(createFieldGroup("Motivo", "rsc-reason", rReason));
+
+      const weatherLabel = el("label", "checkbox-item");
+      const weatherCheck = document.createElement("input");
+      weatherCheck.type = "checkbox";
+      weatherLabel.appendChild(weatherCheck);
+      weatherLabel.appendChild(
+        el(
+          "span",
+          "",
+          `Reprogramación por contingencia climática / bloqueo (Política vigente: ${policy === "KEEP_ORIGINAL_PRICE" ? "Conservar tarifa original" : "Recalcular tarifa del nuevo horario"})`
+        )
+      );
+
+      const previewBox = el("div", "");
+      function refreshPreview() {
+        const quote = store.quoteReservation({
+          courtId: rCourt.value,
+          sportId: rSport.value,
+          date: rDate.value,
+          startTime: rStart.value,
+          endTime: rEnd.value
+        });
+        previewBox.replaceChildren();
+        if (!quote.pricing.ok) {
+          previewBox.appendChild(createMessageBanner("warn", "Tarifa:", [quote.pricing.error]));
+          return;
+        }
+        const keep = weatherCheck.checked && policy === "KEEP_ORIGINAL_PRICE";
+        const newTotal = keep ? reservation.totalMinor : quote.pricing.totalMinor;
+        previewBox.appendChild(
+          createMessageBanner("info", "Vista previa financiera:", [
+            `Total actual: ${formatCurrencyBob(reservation.totalMinor, symbol)} → Nuevo total: ${formatCurrencyBob(newTotal, symbol)} (Pagado: ${formatCurrencyBob(reservation.paidMinor, symbol)}).`
+          ])
+        );
+      }
+
+      rCourt.addEventListener("change", () => {
+        refreshSports();
+        refreshPreview();
+      });
+      for (const ctrl of [rSport, rDate, rStart, rEnd, weatherCheck]) {
+        ctrl.addEventListener("change", refreshPreview);
+      }
+
+      const actions = el("div", "form-actions");
+      const cancelBtn = el("button", "btn", "Cancelar");
+      cancelBtn.type = "button";
+      cancelBtn.addEventListener("click", close);
+      const saveBtn = el("button", "btn btn--primary", "Confirmar reprogramación");
+      saveBtn.type = "submit";
+      actions.appendChild(cancelBtn);
+      actions.appendChild(saveBtn);
+
+      form.appendChild(errorBox);
+      form.appendChild(grid);
+      form.appendChild(weatherLabel);
+      form.appendChild(previewBox);
+      form.appendChild(actions);
+
+      refreshPreview();
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const out = store.reschedule(reservation.id, {
+          courtId: rCourt.value,
+          sportId: rSport.value,
+          date: rDate.value,
+          startTime: rStart.value,
+          endTime: rEnd.value,
+          reason: rReason.value,
+          isWeatherContingency: weatherCheck.checked
+        });
+        if (!out.ok) {
+          errorBox.replaceChildren(
+            createMessageBanner("error", "No se pudo reprogramar:", out.errors)
+          );
+          return;
+        }
+        close();
+        onRescheduled(reservation.id);
+      });
+
+      body.appendChild(form);
+    }
+  });
+}
+
+function openHistoryModal({ store, modal, reservation, symbol }) {
+  const { catalog } = store.getState();
+  const payments = (catalog.payments || []).filter((p) => p.reservationId === reservation.id);
+  const reschedules = reservation.rescheduleHistory || [];
+
+  modal.open({
+    title: `Historial de reserva · ${reservation.id}`,
+    subtitle: `${reservation.customer.name} · ${findEntityName(catalog.courts, reservation.courtId)}`,
+    size: "lg",
+    renderContent(body, { close }) {
+      const info = el("ul", "meta-list");
+      info.appendChild(el("li", "", `Creada: ${reservation.createdAt}`));
+      info.appendChild(el("li", "", `Última actualización: ${reservation.updatedAt}`));
+      info.appendChild(
+        el("li", "", `Normas aceptadas: ${(reservation.acceptedRuleIds || []).join(", ")} (${reservation.acceptedAt || "-"})`)
+      );
+      info.appendChild(
+        el("li", "", `Estado actual: ${RESERVATION_STATUS_LABELS[reservation.status] || reservation.status}`)
+      );
+      body.appendChild(info);
+
+      body.appendChild(el("hr", "modal-divider"));
+      body.appendChild(el("h3", "", "Reprogramaciones"));
+      if (reschedules.length === 0) {
+        body.appendChild(el("p", "slot-detail", "Sin reprogramaciones registradas."));
+      } else {
+        const rList = el("ul", "meta-list");
+        for (const h of reschedules) {
+          rList.appendChild(
+            el(
+              "li",
+              "",
+              `${h.rescheduledAt}: De ${findEntityName(catalog.courts, h.from.courtId)} (${h.from.date} ${h.from.startTime}–${h.from.endTime}) → ${findEntityName(catalog.courts, h.to.courtId)} (${h.to.date} ${h.to.startTime}–${h.to.endTime}) | Motivo: ${h.reason} (${h.policyApplied})`
+            )
+          );
+        }
+        body.appendChild(rList);
+      }
+
+      body.appendChild(el("hr", "modal-divider"));
+      body.appendChild(el("h3", "", "Pagos manuales registrados"));
+      if (payments.length === 0) {
+        body.appendChild(el("p", "slot-detail", "Sin pagos registrados."));
+      } else {
+        const pList = el("ul", "meta-list");
+        for (const p of payments) {
+          pList.appendChild(
+            el(
+              "li",
+              "",
+              `${p.paidAt} · ${PAYMENT_METHOD_LABELS[p.method] || p.method}: ${formatCurrencyBob(p.amountMinor, symbol)}${p.note ? ` (${p.note})` : ""}`
+            )
+          );
+        }
+        body.appendChild(pList);
+      }
+
+      const actions = el("div", "form-actions");
+      const closeBtn = el("button", "btn", "Cerrar");
+      closeBtn.type = "button";
+      closeBtn.addEventListener("click", close);
+      actions.appendChild(closeBtn);
+      body.appendChild(actions);
+    }
+  });
+}
+
+function openRecurringModal({ store, modal, onCreated }) {
+  const { catalog } = store.getState();
+  const activeCourts = (catalog.courts || []).filter((c) => c.active);
+
+  modal.open({
+    title: "Nuevo turno fijo semanal",
+    subtitle: "Reserva un horario semanal recurrente dentro de un rango de vigencia.",
+    size: "lg",
+    renderContent(body, { close }) {
+      const errorBox = el("div", "");
+      if (activeCourts.length === 0) {
+        body.appendChild(
+          createMessageBanner("warn", "Sin canchas activas:", [
+            "Activa al menos una cancha desde Administración."
+          ])
+        );
+        return;
+      }
+
+      const form = el("form", "");
+      const grid = el("div", "form-grid");
+
+      const fCourt = el("select", "field-control");
+      for (const c of activeCourts) {
+        const opt = el("option", "", c.name);
+        opt.value = c.id;
+        fCourt.appendChild(opt);
+      }
+
+      const fSport = el("select", "field-control");
+      function refreshSports() {
+        const court = activeCourts.find((c) => c.id === fCourt.value) || activeCourts[0];
+        fSport.replaceChildren();
+        for (const sid of court.sportIds) {
+          const opt = el("option", "", findEntityName(catalog.sports, sid));
+          opt.value = sid;
+          fSport.appendChild(opt);
+        }
+      }
+      refreshSports();
+      fCourt.addEventListener("change", refreshSports);
+
+      const fWeekday = el("select", "field-control");
+      WEEKDAY_NAMES.forEach((name, idx) => {
+        const opt = el("option", "", name);
+        opt.value = String(idx);
+        fWeekday.appendChild(opt);
+      });
+      fWeekday.value = "2";
+
+      const fStart = el("input", "field-control");
+      fStart.type = "time";
+      fStart.required = true;
+      fStart.value = "20:00";
+
+      const fEnd = el("input", "field-control");
+      fEnd.type = "time";
+      fEnd.required = true;
+      fEnd.value = "21:00";
+
+      const today = getTodayIsoInLaPaz();
+      const fFrom = el("input", "field-control");
+      fFrom.type = "date";
+      fFrom.required = true;
+      fFrom.value = today;
+
+      const fUntil = el("input", "field-control");
+      fUntil.type = "date";
+      fUntil.required = true;
+      fUntil.value = "2027-02-28";
+
+      const fName = el("input", "field-control");
+      fName.type = "text";
+      fName.required = true;
+      fName.placeholder = "Ej. Club San Roque";
+
+      const fPhone = el("input", "field-control");
+      fPhone.type = "tel";
+      fPhone.required = true;
+      fPhone.placeholder = "Ej. 70000010";
+
+      grid.appendChild(createFieldGroup("Cancha", "rec-court", fCourt));
+      grid.appendChild(createFieldGroup("Modalidad", "rec-sport", fSport));
+      grid.appendChild(createFieldGroup("Día semanal", "rec-weekday", fWeekday));
+      grid.appendChild(createFieldGroup("Hora inicio", "rec-start", fStart));
+      grid.appendChild(createFieldGroup("Hora fin", "rec-end", fEnd));
+      grid.appendChild(createFieldGroup("Vigente desde", "rec-from", fFrom));
+      grid.appendChild(createFieldGroup("Vigente hasta", "rec-until", fUntil));
+      grid.appendChild(createFieldGroup("Cliente / Equipo", "rec-name", fName));
+      grid.appendChild(createFieldGroup("Teléfono", "rec-phone", fPhone));
+
+      const skipLabel = el("label", "checkbox-item");
+      const skipCheck = document.createElement("input");
+      skipCheck.type = "checkbox";
+      skipLabel.appendChild(skipCheck);
+      skipLabel.appendChild(
+        el("span", "", "Omitir automáticamente fechas puntuales ya ocupadas agregándolas como excepciones.")
+      );
+
+      const actions = el("div", "form-actions");
+      const cancelBtn = el("button", "btn", "Cancelar");
+      cancelBtn.type = "button";
+      cancelBtn.addEventListener("click", close);
+      const saveBtn = el("button", "btn btn--primary", "Registrar turno fijo");
+      saveBtn.type = "submit";
+      actions.appendChild(cancelBtn);
+      actions.appendChild(saveBtn);
+
+      form.appendChild(errorBox);
+      form.appendChild(grid);
+      form.appendChild(skipLabel);
+      form.appendChild(actions);
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const out = store.createRecurring({
+          courtId: fCourt.value,
+          sportId: fSport.value,
+          weekday: Number(fWeekday.value),
+          startTime: fStart.value,
+          endTime: fEnd.value,
+          validFrom: fFrom.value,
+          validUntil: fUntil.value,
+          customerName: fName.value,
+          customerPhone: fPhone.value,
+          skipConflictingDates: skipCheck.checked
+        });
+        if (!out.ok) {
+          errorBox.replaceChildren(
+            createMessageBanner("error", "No se pudo crear el turno fijo:", out.errors)
+          );
+          return;
+        }
+        close();
+        onCreated(out.recurring);
+      });
+
+      body.appendChild(form);
+    }
+  });
+}
+
+function openExceptionsModal({ store, modal, recurringId }) {
+  let modalMsg = null;
+
+  modal.open({
+    title: `Excepciones del turno fijo · ${recurringId}`,
+    subtitle: "Libera fechas puntuales (feriados, lluvia o suspensión) sin cancelar toda la serie.",
+    size: "lg",
+    renderContent(body, { close }) {
+      function paint() {
+        body.replaceChildren();
+        const { catalog } = store.getState();
+        const rec = (catalog.recurringBookings || []).find((r) => r.id === recurringId);
+        if (!rec) {
+          body.appendChild(el("p", "empty-state", "Turno fijo no encontrado."));
+          return;
+        }
+
+        if (modalMsg) {
+          body.appendChild(
+            createMessageBanner(modalMsg.type, modalMsg.title, modalMsg.messages)
+          );
+        }
+
+        body.appendChild(
+          el(
+            "p",
+            "section-lead",
+            `${findEntityName(catalog.courts, rec.courtId)} · ${WEEKDAY_NAMES[rec.weekday]} ${rec.startTime}–${rec.endTime} · Vigencia ${rec.validFrom} al ${rec.validUntil}`
+          )
+        );
+
+        const addForm = el("form", "toolbar");
+        const exDate = el("input", "field-control");
+        exDate.type = "date";
+        exDate.required = true;
+        exDate.min = rec.validFrom;
+        exDate.max = rec.validUntil;
+        const addBtn = el("button", "btn btn--primary", "Agregar excepción");
+        addBtn.type = "submit";
+        addForm.appendChild(createFieldGroup("Fecha a liberar", "exc-date", exDate));
+        addForm.appendChild(addBtn);
+
+        addForm.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const out = store.addExceptionToRecurring(rec.id, exDate.value);
+          modalMsg = out.ok
+            ? { type: "success", title: `Excepción agregada: ${exDate.value}`, messages: [] }
+            : { type: "error", title: "Error:", messages: out.errors };
+          paint();
+        });
+        body.appendChild(addForm);
+
+        body.appendChild(el("h3", "", "Excepciones registradas"));
+        if ((rec.exceptions || []).length === 0) {
+          body.appendChild(el("p", "slot-detail", "No hay fechas liberadas como excepción."));
+        } else {
+          const ul = el("ul", "meta-list");
+          for (const dateStr of rec.exceptions) {
+            const li = el("li", "");
+            li.textContent = `${dateStr} `;
+            const rmBtn = el("button", "btn btn--sm btn--danger", "Quitar");
+            rmBtn.type = "button";
+            rmBtn.addEventListener("click", () => {
+              const out = store.removeExceptionFromRecurring(rec.id, dateStr);
+              modalMsg = out.ok
+                ? { type: "success", title: `Excepción retirada: ${dateStr}`, messages: [] }
+                : { type: "error", title: "No se pudo quitar:", messages: out.errors };
+              paint();
+            });
+            li.appendChild(rmBtn);
+            ul.appendChild(li);
+          }
+          body.appendChild(ul);
+        }
+
+        body.appendChild(el("hr", "modal-divider"));
+        body.appendChild(el("h3", "", "Próximas ocurrencias (hasta 8 fechas)"));
+        const occs = store.listRecurringOccurrences(rec, getTodayIsoInLaPaz(), rec.validUntil).slice(0, 8);
+        if (occs.length === 0) {
+          body.appendChild(el("p", "slot-detail", "Sin ocurrencias futuras en vigencia."));
+        } else {
+          const occList = el("ul", "meta-list");
+          for (const occ of occs) {
+            occList.appendChild(
+              el("li", "", `${occ.date} · ${occ.isException ? "Excepción (Libre)" : "Turno fijo activo"}`)
+            );
+          }
+          body.appendChild(occList);
+        }
+
+        const actions = el("div", "form-actions");
+        const closeBtn = el("button", "btn", "Cerrar");
+        closeBtn.type = "button";
+        closeBtn.addEventListener("click", close);
+        actions.appendChild(closeBtn);
+        body.appendChild(actions);
+      }
+
+      paint();
+    }
+  });
+}
+
 export function renderReservationsView(container, store, context) {
   const { uiState, modal, openReceiptModal, setLastReceipt } = context;
   const { catalog } = store.getState();
@@ -107,12 +574,12 @@ export function renderReservationsView(container, store, context) {
   container.replaceChildren();
 
   const section = el("section", "section-block");
-  section.appendChild(el("h1", "section-title", "Reservas y Pagos"));
+  section.appendChild(el("h1", "section-title", "Reservas, Historial y Pagos"));
   section.appendChild(
     el(
       "p",
       "section-lead",
-      "Filtra por fecha, cancha o cliente, actualiza estados de reserva y registra pagos manuales (efectivo, transferencia o QR)."
+      "Filtra por rango de fechas, cancha, modalidad o cliente; reprograma horarios por clima, consulta el historial y registra pagos manuales."
     )
   );
 
@@ -126,11 +593,15 @@ export function renderReservationsView(container, store, context) {
     );
   }
 
-  // Filtros
+  // Filtros ampliados (Fase 2)
   const filtersToolbar = el("div", "toolbar");
-  const fDate = el("input", "field-control");
-  fDate.type = "date";
-  fDate.value = uiState.filterDate || "";
+  const fFrom = el("input", "field-control");
+  fFrom.type = "date";
+  fFrom.value = uiState.filterFrom || "";
+
+  const fTo = el("input", "field-control");
+  fTo.type = "date";
+  fTo.value = uiState.filterTo || "";
 
   const fCourt = el("select", "field-control");
   const cAll = el("option", "", "Todas las canchas");
@@ -142,6 +613,17 @@ export function renderReservationsView(container, store, context) {
     fCourt.appendChild(opt);
   }
   fCourt.value = uiState.filterCourt || "ALL";
+
+  const fSport = el("select", "field-control");
+  const spAll = el("option", "", "Todas las modalidades");
+  spAll.value = "ALL";
+  fSport.appendChild(spAll);
+  for (const s of catalog.sports || []) {
+    const opt = el("option", "", s.name);
+    opt.value = s.id;
+    fSport.appendChild(opt);
+  }
+  fSport.value = uiState.filterSport || "ALL";
 
   const fStatus = el("select", "field-control");
   const sAll = el("option", "", "Todos los estados");
@@ -162,24 +644,30 @@ export function renderReservationsView(container, store, context) {
   const clearBtn = el("button", "btn", "Limpiar filtros");
   clearBtn.type = "button";
   clearBtn.addEventListener("click", () => {
-    uiState.filterDate = "";
+    uiState.filterFrom = "";
+    uiState.filterTo = "";
     uiState.filterCourt = "ALL";
+    uiState.filterSport = "ALL";
     uiState.filterStatus = "ALL";
     uiState.filterQuery = "";
     renderReservationsView(container, store, context);
   });
 
-  filtersToolbar.appendChild(createFieldGroup("Fecha", "flt-date", fDate));
+  filtersToolbar.appendChild(createFieldGroup("Desde", "flt-from", fFrom));
+  filtersToolbar.appendChild(createFieldGroup("Hasta", "flt-to", fTo));
   filtersToolbar.appendChild(createFieldGroup("Cancha", "flt-court", fCourt));
+  filtersToolbar.appendChild(createFieldGroup("Modalidad", "flt-sport", fSport));
   filtersToolbar.appendChild(createFieldGroup("Estado", "flt-status", fStatus));
   filtersToolbar.appendChild(createFieldGroup("Cliente / Código", "flt-query", fQuery));
   filtersToolbar.appendChild(clearBtn);
   section.appendChild(filtersToolbar);
 
-  for (const ctrl of [fDate, fCourt, fStatus]) {
+  for (const ctrl of [fFrom, fTo, fCourt, fSport, fStatus]) {
     ctrl.addEventListener("change", () => {
-      uiState.filterDate = fDate.value;
+      uiState.filterFrom = fFrom.value;
+      uiState.filterTo = fTo.value;
       uiState.filterCourt = fCourt.value;
+      uiState.filterSport = fSport.value;
       uiState.filterStatus = fStatus.value;
       renderReservationsView(container, store, context);
     });
@@ -190,8 +678,10 @@ export function renderReservationsView(container, store, context) {
   });
 
   const rows = store.listReservations({
-    date: uiState.filterDate,
+    dateFrom: uiState.filterFrom,
+    dateTo: uiState.filterTo,
     courtId: uiState.filterCourt,
+    sportId: uiState.filterSport,
     status: uiState.filterStatus,
     customerQuery: uiState.filterQuery
   });
@@ -212,7 +702,7 @@ export function renderReservationsView(container, store, context) {
       "Estado",
       "Finanzas",
       "Acciones de estado",
-      "Pago y comprobante"
+      "Pago y trazabilidad"
     ]) {
       hr.appendChild(el("th", "cell-nowrap", h));
     }
@@ -240,6 +730,9 @@ export function renderReservationsView(container, store, context) {
           RESERVATION_STATUS_LABELS[res.status] || res.status
         )
       );
+      if ((res.rescheduleHistory || []).length > 0) {
+        statusTd.appendChild(el("div", "slot-detail", `Reprogramada (${res.rescheduleHistory.length})`));
+      }
       tr.appendChild(statusTd);
 
       const balanceMinor = calculateBalanceMinor(res);
@@ -256,7 +749,6 @@ export function renderReservationsView(container, store, context) {
       );
       tr.appendChild(payTd);
 
-      // Columna 1 de acciones: transiciones de estado en una sola línea
       const stateActionsTd = el("td", "cell-nowrap");
       const stateActionsRow = el("div", "actions-inline");
 
@@ -299,6 +791,25 @@ export function renderReservationsView(container, store, context) {
       }
 
       if (res.status !== RESERVATION_STATUS.CANCELLED && res.status !== RESERVATION_STATUS.COMPLETED) {
+        const reschedBtn = el("button", "btn btn--sm", "Reprogramar");
+        reschedBtn.type = "button";
+        reschedBtn.addEventListener("click", () => {
+          openRescheduleModal({
+            store,
+            modal,
+            reservation: res,
+            symbol,
+            onRescheduled(id) {
+              uiState.resFeedback = {
+                type: "success",
+                title: "Reserva reprogramada:",
+                messages: [`${id} actualizada y registrada en historial.`]
+              };
+            }
+          });
+        });
+        stateActionsRow.appendChild(reschedBtn);
+
         const cancelBtn = el("button", "btn btn--sm btn--danger", "Cancelar");
         cancelBtn.type = "button";
         cancelBtn.addEventListener("click", () => {
@@ -324,7 +835,6 @@ export function renderReservationsView(container, store, context) {
       stateActionsTd.appendChild(stateActionsRow);
       tr.appendChild(stateActionsTd);
 
-      // Columna 2 de acciones: pago y comprobante en una sola línea
       const payActionsTd = el("td", "cell-nowrap");
       const payActionsRow = el("div", "actions-inline");
 
@@ -357,6 +867,13 @@ export function renderReservationsView(container, store, context) {
       });
       payActionsRow.appendChild(receiptBtn);
 
+      const historyBtn = el("button", "btn btn--sm", "Historial");
+      historyBtn.type = "button";
+      historyBtn.addEventListener("click", () => {
+        openHistoryModal({ store, modal, reservation: res, symbol });
+      });
+      payActionsRow.appendChild(historyBtn);
+
       payActionsTd.appendChild(payActionsRow);
       tr.appendChild(payActionsTd);
       tbody.appendChild(tr);
@@ -368,43 +885,115 @@ export function renderReservationsView(container, store, context) {
   section.appendChild(tableWrap);
   container.appendChild(section);
 
-  // Turnos fijos semilla (solo lectura; gestión completa en Fase 2)
+  // Gestión completa de turnos fijos semanales y excepciones (Fase 2)
   const recSection = el("section", "section-block");
-  recSection.appendChild(el("h2", "section-title", "Turnos fijos semanales vigentes"));
+  recSection.appendChild(el("h2", "section-title", "Turnos fijos semanales y excepciones"));
   recSection.appendChild(
     el(
       "p",
       "section-lead",
-      "Los turnos fijos activos bloquean disponibilidad automáticamente. Su creación, edición y excepciones completas corresponden a la Fase 2."
+      "Registra turnos recurrentes semanales, pausa o reactiva series y gestiona excepciones por fecha."
     )
   );
+
+  const recToolbar = el("div", "toolbar");
+  const newRecBtn = el("button", "btn btn--primary", "Nuevo turno fijo");
+  newRecBtn.type = "button";
+  newRecBtn.addEventListener("click", () => {
+    openRecurringModal({
+      store,
+      modal,
+      onCreated(rec) {
+        uiState.resFeedback = {
+          type: "success",
+          title: "Turno fijo creado:",
+          messages: [`${rec.id} (${WEEKDAY_NAMES[rec.weekday]} ${rec.startTime}–${rec.endTime}).`]
+        };
+      }
+    });
+  });
+  recToolbar.appendChild(newRecBtn);
+  recSection.appendChild(recToolbar);
+
   const recWrap = el("div", "table-scroll");
-  const recTable = el("table", "data-table");
-  const rHead = document.createElement("thead");
-  const rHr = document.createElement("tr");
-  for (const h of ["Código", "Cancha / Modalidad", "Día y horario", "Vigencia", "Cliente"]) {
-    rHr.appendChild(el("th", "", h));
+  if ((catalog.recurringBookings || []).length === 0) {
+    recWrap.appendChild(el("p", "empty-state", "No hay turnos fijos registrados."));
+  } else {
+    const recTable = el("table", "data-table");
+    const rHead = document.createElement("thead");
+    const rHr = document.createElement("tr");
+    for (const h of [
+      "Código",
+      "Cancha / Modalidad",
+      "Día y horario",
+      "Vigencia",
+      "Cliente",
+      "Estado",
+      "Acciones"
+    ]) {
+      rHr.appendChild(el("th", "cell-nowrap", h));
+    }
+    rHead.appendChild(rHr);
+    recTable.appendChild(rHead);
+
+    const rBody = document.createElement("tbody");
+    for (const rb of catalog.recurringBookings || []) {
+      const tr = document.createElement("tr");
+      tr.appendChild(el("td", "cell-nowrap", rb.id));
+      tr.appendChild(
+        el(
+          "td",
+          "",
+          `${findEntityName(catalog.courts, rb.courtId)} (${findEntityName(catalog.sports, rb.sportId)})`
+        )
+      );
+      tr.appendChild(el("td", "cell-nowrap", `${WEEKDAY_NAMES[rb.weekday]} · ${rb.startTime}–${rb.endTime}`));
+      tr.appendChild(el("td", "cell-nowrap", `${rb.validFrom} al ${rb.validUntil}`));
+      tr.appendChild(el("td", "", `${rb.customer?.name || "-"} (${rb.customer?.phone || "-"})`));
+      tr.appendChild(
+        el(
+          "td",
+          "cell-nowrap",
+          `${rb.active ? "Activo" : "Pausado"} · ${(rb.exceptions || []).length} exc.`
+        )
+      );
+
+      const actTd = el("td", "cell-nowrap");
+      const actRow = el("div", "actions-inline");
+
+      const toggleBtn = el(
+        "button",
+        `btn btn--sm ${rb.active ? "" : "btn--primary"}`,
+        rb.active ? "Pausar" : "Activar"
+      );
+      toggleBtn.type = "button";
+      toggleBtn.addEventListener("click", () => {
+        const out = store.setRecurringActive(rb.id, !rb.active);
+        uiState.resFeedback = out.ok
+          ? {
+              type: "success",
+              title: `Turno fijo ${rb.active ? "pausado" : "activado"}:`,
+              messages: [rb.id]
+            }
+          : { type: "error", title: "No se pudo actualizar turno fijo:", messages: out.errors };
+        renderReservationsView(container, store, context);
+      });
+
+      const excBtn = el("button", "btn btn--sm", "Excepciones");
+      excBtn.type = "button";
+      excBtn.addEventListener("click", () => {
+        openExceptionsModal({ store, modal, recurringId: rb.id });
+      });
+
+      actRow.appendChild(toggleBtn);
+      actRow.appendChild(excBtn);
+      actTd.appendChild(actRow);
+      tr.appendChild(actTd);
+      rBody.appendChild(tr);
+    }
+    recTable.appendChild(rBody);
+    recWrap.appendChild(recTable);
   }
-  rHead.appendChild(rHr);
-  recTable.appendChild(rHead);
-  const rBody = document.createElement("tbody");
-  for (const rb of catalog.recurringBookings || []) {
-    const tr = document.createElement("tr");
-    tr.appendChild(el("td", "", rb.id));
-    tr.appendChild(
-      el(
-        "td",
-        "",
-        `${findEntityName(catalog.courts, rb.courtId)} (${findEntityName(catalog.sports, rb.sportId)})`
-      )
-    );
-    tr.appendChild(el("td", "", `${WEEKDAY_NAMES[rb.weekday]} · ${rb.startTime}–${rb.endTime}`));
-    tr.appendChild(el("td", "", `${rb.validFrom} al ${rb.validUntil}`));
-    tr.appendChild(el("td", "", `${rb.customer?.name || "-"} (${rb.customer?.phone || "-"})`));
-    rBody.appendChild(tr);
-  }
-  recTable.appendChild(rBody);
-  recWrap.appendChild(recTable);
   recSection.appendChild(recWrap);
   container.appendChild(recSection);
 }

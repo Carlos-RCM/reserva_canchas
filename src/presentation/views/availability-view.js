@@ -2,6 +2,7 @@
  * Vista interactiva de Disponibilidad, Canchas Polifuncionales y Modal de Reserva Puntual (Fase 1).
  */
 
+import { addDaysIso } from "../../domain/recurring-booking.js";
 import { GRID_SLOT_STATE } from "../../domain/schema.js";
 import { formatCurrencyBob, getTodayIsoInLaPaz } from "../../infrastructure/clock.js";
 import {
@@ -340,11 +341,59 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
   });
 }
 
+const WEEKDAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+
+function renderSlotCell({ slot, court, date, startTime, endTime, store, uiState, modal, setLastReceipt }) {
+  const td = document.createElement("td");
+  if (!slot) {
+    td.appendChild(el("span", "slot-detail", "Fuera de horario"));
+    return td;
+  }
+  if (slot.state === GRID_SLOT_STATE.FREE && court.active) {
+    const btn = el("button", "slot-pick-btn");
+    btn.type = "button";
+    btn.appendChild(el("span", "badge badge--free", "Libre · Reservar"));
+    btn.appendChild(el("span", "slot-detail", `${startTime}–${endTime}`));
+    btn.addEventListener("click", () => {
+      uiState.formCourtId = court.id;
+      uiState.formSportId = court.sportIds[0] || "";
+      uiState.formDate = date;
+      uiState.formStart = startTime;
+      uiState.formEnd = endTime;
+      openBookingModal({
+        store,
+        uiState,
+        modal,
+        onBooked(reservation) {
+          uiState.gridDate = reservation.date;
+          uiState.gridFeedback = {
+            type: "success",
+            title: "Reserva registrada:",
+            messages: [
+              `Código ${reservation.id} (${reservation.date} ${reservation.startTime}–${reservation.endTime}). Presiona "Último comprobante" en la cabecera para verlo o imprimirlo.`
+            ]
+          };
+          setLastReceipt(reservation);
+        }
+      });
+    });
+    td.appendChild(btn);
+    return td;
+  }
+  const meta = SLOT_STATE_META[slot.state] || SLOT_STATE_META.BLOCKED;
+  const cell = el("div", "slot-cell");
+  cell.appendChild(el("span", `badge ${meta.badgeClass}`, meta.label));
+  cell.appendChild(el("span", "slot-detail", slot.detail));
+  td.appendChild(cell);
+  return td;
+}
+
 export function renderAvailabilityView(container, store, context) {
   const { uiState, modal, setLastReceipt } = context;
   const { catalog } = store.getState();
   const selectedDate = uiState.gridDate || catalog.reservations?.[0]?.date || getTodayIsoInLaPaz();
   const selectedCourtFilter = uiState.gridCourtFilter || "ALL";
+  const viewMode = uiState.gridViewMode || "daily";
 
   container.replaceChildren();
 
@@ -354,7 +403,7 @@ export function renderAvailabilityView(container, store, context) {
     el(
       "p",
       "section-lead",
-      "Consulta horarios por fecha y haz clic en cualquier franja Libre para abrir la ventana de reserva."
+      "Consulta la grilla diaria o el calendario semanal de 7 días y haz clic en cualquier franja Libre para reservar."
     )
   );
 
@@ -377,20 +426,37 @@ export function renderAvailabilityView(container, store, context) {
   }
 
   const toolbar = el("div", "toolbar");
+
+  const modeSelect = el("select", "field-control");
+  for (const [val, label] of [
+    ["daily", "Vista diaria (todas las canchas)"],
+    ["weekly", "Calendario semanal (7 días por cancha)"]
+  ]) {
+    const opt = el("option", "", label);
+    opt.value = val;
+    modeSelect.appendChild(opt);
+  }
+  modeSelect.value = viewMode;
+
   const dateInput = el("input", "field-control");
   dateInput.type = "date";
   dateInput.value = selectedDate;
 
   const courtFilter = el("select", "field-control");
-  const optAll = el("option", "", "Todas las canchas");
-  optAll.value = "ALL";
-  courtFilter.appendChild(optAll);
+  if (viewMode === "daily") {
+    const optAll = el("option", "", "Todas las canchas");
+    optAll.value = "ALL";
+    courtFilter.appendChild(optAll);
+  }
   for (const court of catalog.courts || []) {
     const opt = el("option", "", court.name);
     opt.value = court.id;
     courtFilter.appendChild(opt);
   }
-  courtFilter.value = selectedCourtFilter;
+  if (viewMode === "weekly" && selectedCourtFilter === "ALL" && (catalog.courts || []).length > 0) {
+    uiState.gridCourtFilter = catalog.courts[0].id;
+  }
+  courtFilter.value = uiState.gridCourtFilter || (viewMode === "weekly" ? catalog.courts?.[0]?.id : "ALL");
 
   const todayBtn = el("button", "btn", "Hoy (La Paz)");
   todayBtn.type = "button";
@@ -421,96 +487,146 @@ export function renderAvailabilityView(container, store, context) {
     });
   });
 
-  toolbar.appendChild(createFieldGroup("Fecha de consulta", "grid-date", dateInput));
+  toolbar.appendChild(createFieldGroup("Vista", "grid-mode", modeSelect));
+  toolbar.appendChild(
+    createFieldGroup(viewMode === "weekly" ? "Inicio de semana" : "Fecha de consulta", "grid-date", dateInput)
+  );
   toolbar.appendChild(createFieldGroup("Cancha", "grid-court", courtFilter));
   toolbar.appendChild(todayBtn);
+  if (viewMode === "weekly") {
+    const prevWeek = el("button", "btn", "← 7 días");
+    prevWeek.type = "button";
+    prevWeek.addEventListener("click", () => {
+      uiState.gridDate = addDaysIso(selectedDate, -7) || selectedDate;
+      renderAvailabilityView(container, store, context);
+    });
+    const nextWeek = el("button", "btn", "7 días →");
+    nextWeek.type = "button";
+    nextWeek.addEventListener("click", () => {
+      uiState.gridDate = addDaysIso(selectedDate, 7) || selectedDate;
+      renderAvailabilityView(container, store, context);
+    });
+    toolbar.appendChild(prevWeek);
+    toolbar.appendChild(nextWeek);
+  }
   toolbar.appendChild(newResBtn);
   gridSection.appendChild(toolbar);
   gridSection.appendChild(createStatusLegend());
 
   const tableMount = el("div", "table-scroll");
-  const visibleCourts = (catalog.courts || []).filter(
-    (c) => selectedCourtFilter === "ALL" || c.id === selectedCourtFilter
-  );
+  if (viewMode === "weekly") {
+    const chosenCourt =
+      (catalog.courts || []).find((c) => c.id === courtFilter.value) || catalog.courts?.[0];
+    if (!chosenCourt) {
+      tableMount.appendChild(el("p", "empty-state", "No existen canchas registradas."));
+    } else {
+      const days = store.getWeeklyGrid(chosenCourt, selectedDate);
+      const slotRanges = Array.from(
+        new Set(days.flatMap((d) => d.slots.map((s) => `${s.startTime}–${s.endTime}`)))
+      ).sort();
 
-  if (visibleCourts.length === 0) {
-    tableMount.appendChild(el("p", "empty-state", "No existen canchas registradas."));
-  } else {
-    const timelines = visibleCourts.map((court) => ({
-      court,
-      slots: store.getGridForDate(court, selectedDate)
-    }));
-    const slotRanges = Array.from(
-      new Set(timelines.flatMap((t) => t.slots.map((s) => `${s.startTime}–${s.endTime}`)))
-    ).sort();
+      const table = el("table", "data-table");
+      const thead = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      headRow.appendChild(el("th", "cell-nowrap", `Franja (${chosenCourt.name})`));
+      for (const day of days) {
+        headRow.appendChild(el("th", "cell-nowrap", `${WEEKDAY_SHORT[day.weekday]} ${day.date}`));
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
 
-    const table = el("table", "data-table");
-    const thead = document.createElement("thead");
-    const headRow = document.createElement("tr");
-    headRow.appendChild(el("th", "", "Franja horaria"));
-    for (const entry of timelines) {
-      headRow.appendChild(el("th", "", entry.court.name));
-    }
-    thead.appendChild(headRow);
-    table.appendChild(thead);
-
-    const tbody = document.createElement("tbody");
-    for (const range of slotRanges) {
-      const [startTime, endTime] = range.split("–");
-      const row = document.createElement("tr");
-      row.appendChild(el("th", "cell-nowrap", range));
-
-      for (const entry of timelines) {
-        const td = document.createElement("td");
-        const slot = entry.slots.find((s) => s.startTime === startTime && s.endTime === endTime);
-        if (!slot) {
-          td.appendChild(el("span", "slot-detail", "Fuera de horario"));
-        } else if (slot.state === GRID_SLOT_STATE.FREE && entry.court.active) {
-          const btn = el("button", "slot-pick-btn");
-          btn.type = "button";
-          btn.appendChild(el("span", "badge badge--free", "Libre · Reservar"));
-          btn.appendChild(el("span", "slot-detail", `${startTime}–${endTime}`));
-          btn.addEventListener("click", () => {
-            uiState.formCourtId = entry.court.id;
-            uiState.formSportId = entry.court.sportIds[0] || "";
-            uiState.formDate = selectedDate;
-            uiState.formStart = startTime;
-            uiState.formEnd = endTime;
-            openBookingModal({
+      const tbody = document.createElement("tbody");
+      for (const range of slotRanges) {
+        const [startTime, endTime] = range.split("–");
+        const row = document.createElement("tr");
+        row.appendChild(el("th", "cell-nowrap", range));
+        for (const day of days) {
+          const slot = day.slots.find((s) => s.startTime === startTime && s.endTime === endTime);
+          row.appendChild(
+            renderSlotCell({
+              slot,
+              court: chosenCourt,
+              date: day.date,
+              startTime,
+              endTime,
               store,
               uiState,
               modal,
-              onBooked(reservation) {
-                uiState.gridDate = reservation.date;
-                uiState.gridFeedback = {
-                  type: "success",
-                  title: "Reserva registrada:",
-                  messages: [
-                    `Código ${reservation.id} (${reservation.date} ${reservation.startTime}–${reservation.endTime}). Presiona "Último comprobante" en la cabecera para verlo o imprimirlo.`
-                  ]
-                };
-                setLastReceipt(reservation);
-              }
-            });
-          });
-          td.appendChild(btn);
-        } else {
-          const meta = SLOT_STATE_META[slot.state] || SLOT_STATE_META.BLOCKED;
-          const cell = el("div", "slot-cell");
-          cell.appendChild(el("span", `badge ${meta.badgeClass}`, meta.label));
-          cell.appendChild(el("span", "slot-detail", slot.detail));
-          td.appendChild(cell);
+              setLastReceipt
+            })
+          );
         }
-        row.appendChild(td);
+        tbody.appendChild(row);
       }
-      tbody.appendChild(row);
+      table.appendChild(tbody);
+      tableMount.appendChild(table);
     }
-    table.appendChild(tbody);
-    tableMount.appendChild(table);
+  } else {
+    const visibleCourts = (catalog.courts || []).filter(
+      (c) => (courtFilter.value || "ALL") === "ALL" || c.id === courtFilter.value
+    );
+
+    if (visibleCourts.length === 0) {
+      tableMount.appendChild(el("p", "empty-state", "No existen canchas registradas."));
+    } else {
+      const timelines = visibleCourts.map((court) => ({
+        court,
+        slots: store.getGridForDate(court, selectedDate)
+      }));
+      const slotRanges = Array.from(
+        new Set(timelines.flatMap((t) => t.slots.map((s) => `${s.startTime}–${s.endTime}`)))
+      ).sort();
+
+      const table = el("table", "data-table");
+      const thead = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      headRow.appendChild(el("th", "", "Franja horaria"));
+      for (const entry of timelines) {
+        headRow.appendChild(el("th", "", entry.court.name));
+      }
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement("tbody");
+      for (const range of slotRanges) {
+        const [startTime, endTime] = range.split("–");
+        const row = document.createElement("tr");
+        row.appendChild(el("th", "cell-nowrap", range));
+
+        for (const entry of timelines) {
+          const slot = entry.slots.find((s) => s.startTime === startTime && s.endTime === endTime);
+          row.appendChild(
+            renderSlotCell({
+              slot,
+              court: entry.court,
+              date: selectedDate,
+              startTime,
+              endTime,
+              store,
+              uiState,
+              modal,
+              setLastReceipt
+            })
+          );
+        }
+        tbody.appendChild(row);
+      }
+      table.appendChild(tbody);
+      tableMount.appendChild(table);
+    }
   }
   gridSection.appendChild(tableMount);
   container.appendChild(gridSection);
 
+  modeSelect.addEventListener("change", () => {
+    uiState.gridViewMode = modeSelect.value;
+    if (uiState.gridViewMode === "daily") {
+      uiState.gridCourtFilter = "ALL";
+    } else if (uiState.gridCourtFilter === "ALL") {
+      uiState.gridCourtFilter = catalog.courts?.[0]?.id || "ALL";
+    }
+    renderAvailabilityView(container, store, context);
+  });
   dateInput.addEventListener("change", () => {
     uiState.gridDate = dateInput.value || selectedDate;
     renderAvailabilityView(container, store, context);
