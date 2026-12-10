@@ -1,4 +1,9 @@
 :root {
+  --color-la-paz-red: #d82e3f;
+  --color-la-paz-yellow: #f2c94c;
+  --color-la-paz-green: #16875c;
+  --gradient-la-paz: linear-gradient(135deg, var(--color-la-paz-red) 0%, var(--color-la-paz-yellow) 48%, var(--color-la-paz-green) 100%);
+  --gradient-la-paz-vertical: linear-gradient(160deg, rgba(216, 46, 63, 0.12), rgba(242, 201, 76, 0.10) 52%, rgba(22, 135, 92, 0.12));
   /* === Identidad Visual Deportiva (Tablero / Marcador Limpio) === */
   --color-bg: #eff4f1;
   --color-surface: #ffffff;

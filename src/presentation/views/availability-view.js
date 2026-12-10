@@ -446,6 +446,41 @@ function renderSlotCell({
   return td;
 }
 
+function createCourtGallery(catalog) {
+  const gallery = el("section", "court-gallery");
+  gallery.setAttribute("aria-label", "Galería de canchas deportivas");
+
+  const imageByCourt = {
+    "cancha-1": "./assets/canchas/cancha-norte.jpg",
+    "cancha-2": "./assets/canchas/cancha-techada.jpg",
+    "cancha-3": "./assets/canchas/cancha-sur.jpg"
+  };
+
+  for (const court of catalog.courts || []) {
+    const card = el("article", "court-gallery__card");
+    const image = document.createElement("img");
+    image.src = imageByCourt[court.id] || imageByCourt["cancha-1"];
+    image.alt = `Fotografía ilustrativa de ${court.name}`;
+    image.loading = "eager";
+    card.appendChild(image);
+
+    const overlay = el("div", "court-gallery__overlay");
+    overlay.appendChild(el("span", "court-gallery__surface", court.surface));
+    overlay.appendChild(el("h2", "court-gallery__title", court.name));
+    overlay.appendChild(
+      el(
+        "p",
+        "court-gallery__meta",
+        `${(court.sportIds || []).join(" · ")} · ${court.openingHours.start}–${court.openingHours.end}`
+      )
+    );
+    card.appendChild(overlay);
+    gallery.appendChild(card);
+  }
+
+  return gallery;
+}
+
 export function renderAvailabilityView(container, store, context) {
   const { uiState, modal, setLastReceipt } = context;
   const { catalog } = store.getState();
@@ -457,6 +492,7 @@ export function renderAvailabilityView(container, store, context) {
   container.replaceChildren();
 
   const gridSection = el("section", "section-block");
+  gridSection.appendChild(createCourtGallery(catalog));
 
   const headerBar = el("div", "section-header");
   const titles = el("div", "section-header__titles");

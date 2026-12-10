@@ -16,7 +16,7 @@ import {
 } from "./presentation/components/status-legend.js";
 import { createRouter } from "./presentation/router.js";
 import { renderAdminView } from "./presentation/views/admin-view.js";
-import { renderAvailabilityView } from "./presentation/views/availability-view.js";
+import { renderAvailabilityView } from "./presentation/views/availability-view.js?v=la-paz-gallery";
 import { renderReportsView } from "./presentation/views/reports-view.js";
 import { renderReservationsView } from "./presentation/views/reservations-view.js";
 
