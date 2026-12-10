@@ -82,6 +82,8 @@ export function findSlotConflicts(
       conflicts.push({
         kind: "RESERVATION",
         id: res.id,
+        status: res.status,
+        holdExpiresAt: res.holdExpiresAt || null,
         startTime: res.startTime,
         endTime: res.endTime,
         label: `${res.customer?.name || "Reserva"} (${res.sportId})`
@@ -108,11 +110,28 @@ export function findSlotConflicts(
 }
 
 /**
+ * Determina si una fecha y hora de inicio ya transcurrieron respecto a nowIso (YYYY-MM-DDTHH:mm...).
+ */
+export function isPastDateTime(date, startTime, nowIso) {
+  if (typeof nowIso !== "string" || nowIso.length < 16) return false;
+  const nowDate = nowIso.slice(0, 10);
+  const nowMinutes = parseTimeToMinutes(nowIso.slice(11, 16));
+  const reqStart = parseTimeToMinutes(startTime);
+  if (!isValidIsoDate(date) || !isValidIsoDate(nowDate) || nowMinutes === null || reqStart === null) {
+    return false;
+  }
+  if (date < nowDate) return true;
+  if (date === nowDate && reqStart <= nowMinutes) return true;
+  return false;
+}
+
+/**
  * Valida disponibilidad completa para una solicitud puntual.
  */
 export function checkAvailability(
   catalog,
-  { courtId, sportId, date, startTime, endTime, excludeReservationId = null }
+  { courtId, sportId, date, startTime, endTime, excludeReservationId = null },
+  options = {}
 ) {
   const reasons = [];
   const court = (catalog.courts || []).find((c) => c.id === courtId);
@@ -147,6 +166,10 @@ export function checkAvailability(
     }
   }
 
+  if (options.nowIso && isPastDateTime(date, startTime, options.nowIso)) {
+    reasons.push("No se puede reservar en una fecha u horario del pasado.");
+  }
+
   const conflicts =
     reasons.length === 0
       ? findSlotConflicts(catalog, { courtId, date, startTime, endTime, excludeReservationId })
@@ -172,7 +195,7 @@ export function checkAvailability(
 /**
  * Construye la grilla horaria por franjas para una cancha y fecha.
  */
-export function buildAvailabilityGrid(catalog, court, isoDate) {
+export function buildAvailabilityGrid(catalog, court, isoDate, options = {}) {
   if (!catalog || !court || !court.openingHours || !isValidIsoDate(isoDate)) {
     return [];
   }
@@ -242,11 +265,13 @@ export function buildAvailabilityGrid(catalog, court, isoDate) {
       continue;
     }
 
+    const isPast = options.nowIso ? isPastDateTime(isoDate, startTime, options.nowIso) : false;
     slots.push({
       startTime,
       endTime,
       state: GRID_SLOT_STATE.FREE,
-      detail: "Disponible",
+      isPast,
+      detail: isPast ? "Horario pasado" : "Disponible",
       conflict: null
     });
   }

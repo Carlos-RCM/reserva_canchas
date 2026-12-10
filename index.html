@@ -18,6 +18,7 @@
           <p class="brand-title" id="venue-title">Predio Deportivo — El Alto</p>
           <p class="brand-subtitle">
             <span class="badge badge--phase">Fase 3 · Reportes y Calidad</span>
+            <span class="role-badge-pill" id="active-role-badge" hidden></span>
             <span id="venue-meta">Zona America/La_Paz · Moneda BOB (Bs)</span>
           </p>
         </div>
@@ -34,16 +35,16 @@
         </button>
 
         <nav class="main-nav" id="main-nav" aria-label="Navegación principal">
-          <a class="nav-link" href="#disponibilidad" data-route="disponibilidad">
+          <a class="nav-link" href="#disponibilidad" data-route="disponibilidad" data-role="client" hidden>
             Disponibilidad y Canchas
           </a>
-          <a class="nav-link" href="#reservas" data-route="reservas">
+          <a class="nav-link" href="#reservas" data-route="reservas" data-role="admin" hidden>
             Reservas y Turnos
           </a>
-          <a class="nav-link" href="#admin" data-route="admin">
+          <a class="nav-link" href="#admin" data-route="admin" data-role="admin" hidden>
             Administración
           </a>
-          <a class="nav-link" href="#reportes" data-route="reportes">
+          <a class="nav-link" href="#reportes" data-route="reportes" data-role="admin" hidden>
             Reportes
           </a>
           <button
@@ -53,6 +54,14 @@
             hidden
           >
             Último comprobante
+          </button>
+          <button
+            type="button"
+            class="btn btn--sm"
+            id="switch-role-btn"
+            hidden
+          >
+            Cambiar perfil
           </button>
         </nav>
       </div>

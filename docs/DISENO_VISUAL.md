@@ -15,7 +15,8 @@ Documentación del sistema visual deportivo-moderno implementado sobre la rama `
 - **Modal Popup (`src/presentation/components/modal.js`):** Cabecera fija, cuerpo desplazable en pantallas pequeñas y pie fijo (`.app-modal__footer`) mediante `setFooter(...)`.
 - **Disponibilidad y Modal de Reserva (`availability-view.js`):**
   - Barra unificada de controles (`.toolbar`) y leyenda compacta (`.legend-bar`).
-  - Celdas `Libre` con tarifa referencial en `Bs`, borde de acento lateral y estado `:hover` elevado; celdas `Reservado`, `Bloqueado`, `Fijo` y `Fuera de horario` diferenciadas semánticamente.
+  - Galería superior interactiva (`.court-gallery__card--interactive`): al hacer clic sobre la fotografía/título de una cancha se abre un Modal Popup con su información general, tarifas activas, normas de uso aplicables y acceso directo a reserva (eliminando las tarjetas repetidas del pie de página).
+  - Celdas `Libre` con tarifa referencial en `Bs`, borde de acento lateral y estado `:hover` elevado; franjas anteriores a la hora actual marcadas como `Horario pasado` (no reservables); celdas `Reservado`, `Bloqueado`, `Fijo` y `Fuera de horario` diferenciadas semánticamente.
   - Modal de reserva organizado en 4 bloques (`.modal-block`): cancha/horario, disponibilidad y tarifa (con alerta SVG en conflictos), normas aplicables con aceptación explícita y datos del solicitante.
 - **Reservas, Historial y Pagos (`reservations-view.js`):**
   - Columna **Finanzas** con badge semántico de pago y cifras tabulares alineadas (`Total`, `Pagado`, `Saldo`).
@@ -24,3 +25,7 @@ Documentación del sistema visual deportivo-moderno implementado sobre la rama `
   - Cuadrícula fluida (`repeat(auto-fit, minmax(240px, 1fr))`) de 6 tarjetas-botón (`.admin-tile`) con iconos SVG enmarcados, insignia numérica, descripción inferior y CTA visual de apertura modal.
 - **Reportes (`reports-view.js`):**
   - KPIs con énfasis numérico en `Bs`, barra proporcional **Cobrado vs. Pendiente** (`.progress-track`) y tarjetas con barra proporcional por método manual (`Efectivo`, `Transferencia`, `QR`, `Otro`).
+- **Separación de espacios Cliente / Administrador (`landing-view.js`, `router.js`, `main.js`):**
+  - Pantalla de presentación inicial (`#inicio`) con dos tarjetas-botón prominentes: **Cliente** y **Administrador**.
+  - En modo **Cliente** la navegación expone únicamente **Disponibilidad y Canchas** (más comprobante si aplica y **Cambiar perfil**).
+  - En modo **Administrador** la navegación expone **Reservas y Turnos**, **Administración** y **Reportes** (más comprobante y **Cambiar perfil**). No simula sesiones ni contraseñas; la autenticación real queda diferida a la futura etapa con backend.

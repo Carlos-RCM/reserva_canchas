@@ -118,9 +118,34 @@ function openVenueConfigModal(store, modal) {
       }
       weatherSelect.value = catalog.venue.weatherReschedulePolicy || "RECALCULATE_RATE";
 
+      const holdInput = el("input", "field-control");
+      holdInput.type = "number";
+      holdInput.min = "0";
+      holdInput.max = "1440";
+      holdInput.required = true;
+      holdInput.value = String(catalog.venue.holdMinutes ?? 30);
+
+      const maxPendInput = el("input", "field-control");
+      maxPendInput.type = "number";
+      maxPendInput.min = "0";
+      maxPendInput.max = "20";
+      maxPendInput.required = true;
+      maxPendInput.value = String(catalog.venue.maxPendingPerPhone ?? 2);
+
       grid.appendChild(createFieldGroup("Porcentaje de anticipo (%)", "modal-cfg-adv", advInput));
       grid.appendChild(createFieldGroup("Prioridad de tarifas", "modal-cfg-prio", prioSelect));
       grid.appendChild(createFieldGroup("Reprogramación por clima", "modal-cfg-weather", weatherSelect));
+      grid.appendChild(createFieldGroup("Retención pre-reserva (min)", "modal-cfg-hold", holdInput));
+      grid.appendChild(createFieldGroup("Máx. pendientes por teléfono", "modal-cfg-maxpend", maxPendInput));
+
+      const reqAdvLabel = el("label", "checkbox-item rules-accept-box");
+      const reqAdvCheck = document.createElement("input");
+      reqAdvCheck.type = "checkbox";
+      reqAdvCheck.checked = catalog.venue.requireAdvanceToConfirm ?? true;
+      reqAdvLabel.appendChild(reqAdvCheck);
+      reqAdvLabel.appendChild(
+        el("span", "", "Exigir anticipo mínimo registrado antes de confirmar una reserva")
+      );
 
       const actions = el("div", "form-actions");
       const closeBtn = el("button", "btn", "Cerrar");
@@ -133,6 +158,7 @@ function openVenueConfigModal(store, modal) {
 
       form.appendChild(feedback);
       form.appendChild(grid);
+      form.appendChild(reqAdvLabel);
       form.appendChild(actions);
 
       form.addEventListener("submit", (e) => {
@@ -140,7 +166,10 @@ function openVenueConfigModal(store, modal) {
         const out = store.saveVenueSettings({
           advancePercentage: Number(advInput.value),
           promotionPriority: prioSelect.value,
-          weatherReschedulePolicy: weatherSelect.value
+          weatherReschedulePolicy: weatherSelect.value,
+          requireAdvanceToConfirm: reqAdvCheck.checked,
+          holdMinutes: Number(holdInput.value),
+          maxPendingPerPhone: Number(maxPendInput.value)
         });
         feedback.replaceChildren(
           out.ok

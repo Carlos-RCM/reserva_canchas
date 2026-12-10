@@ -6,7 +6,7 @@ Frontend para administrar predios deportivos, consultar disponibilidad, registra
 
 **Fuera del alcance:** backend, base de datos remota, concurrencia multiusuario en red, pasarelas de pago, facturación fiscal y notificaciones externas.
 
-Lee `GEMINI.md`, `.agent/rules/proyecto.md`, `docs/` y ejecuta `PROMPT_ANTIGRAVITY.md` en Antigravity. Estado actual: **Fase 3 (Reportes y calidad)** — incluye métricas ampliadas, exportación CSV/JSON, pruebas de regresión, importación robusta y auditoría responsive/accesible sobre el MVP operativo.
+Lee `GEMINI.md`, `.agent/rules/proyecto.md`, `docs/` y ejecuta `PROMPT_ANTIGRAVITY.md` en Antigravity. Estado actual: **Fase 3 (Reportes y calidad)** — incluye métricas ampliadas, exportación CSV/JSON, pruebas de regresión, importación robusta, auditoría responsive/accesible y pantalla inicial de selección de perfil (**Cliente**: *Disponibilidad y Canchas*; **Administrador**: *Reservas y Turnos*, *Administración* y *Reportes*, sin sesiones ni autenticación hasta integrar backend).
 
 ## Cómo ejecutar localmente
 

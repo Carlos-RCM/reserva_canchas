@@ -80,21 +80,25 @@ export function createCatalogStore({ repository, clock }) {
   }
 
   function getGridForDate(court, date) {
-    return buildAvailabilityGrid(state.catalog, court, date);
+    return buildAvailabilityGrid(state.catalog, court, date, { nowIso: clock.nowIso() });
   }
 
   function getWeeklyGrid(court, startDate) {
-    return buildWeeklyAvailability(state.catalog, court, startDate, 7);
+    return buildWeeklyAvailability(state.catalog, court, startDate, 7, { nowIso: clock.nowIso() });
   }
 
   function quoteReservation({ courtId, sportId, date, startTime, endTime }) {
-    const availability = checkAvailability(state.catalog, {
-      courtId,
-      sportId,
-      date,
-      startTime,
-      endTime
-    });
+    const availability = checkAvailability(
+      state.catalog,
+      {
+        courtId,
+        sportId,
+        date,
+        startTime,
+        endTime
+      },
+      { nowIso: clock.nowIso() }
+    );
     const rules = getApplicableUsageRules(state.catalog, { courtId, sportId });
     const pricing = resolvePricingForInterval(state.catalog, {
       courtId,
@@ -126,8 +130,14 @@ export function createCatalogStore({ repository, clock }) {
     return { ok: true, errors: [], reservation: res.reservation };
   }
 
-  function setReservationStatus(reservationId, nextStatus) {
-    const result = changeReservationStatus(state.catalog, reservationId, nextStatus, clock.nowIso());
+  function setReservationStatus(reservationId, nextStatus, options = {}) {
+    const result = changeReservationStatus(
+      state.catalog,
+      reservationId,
+      nextStatus,
+      clock.nowIso(),
+      options
+    );
     if (!result.ok) return result;
     return commitCatalog(result.catalog);
   }
@@ -175,7 +185,9 @@ export function createCatalogStore({ repository, clock }) {
     const result = registerManualPayment(state.catalog, input, clock.nowIso());
     if (!result.ok) return { ok: false, errors: result.errors };
     const persisted = commitCatalog(result.catalog);
-    return persisted.ok ? { ok: true, errors: [], payment: result.payment } : persisted;
+    return persisted.ok
+      ? { ok: true, errors: [], payment: result.payment, autoConfirmed: result.autoConfirmed }
+      : persisted;
   }
 
   function listReservations(filters) {

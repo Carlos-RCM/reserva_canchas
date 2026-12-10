@@ -1,11 +1,11 @@
 /**
- * Punto de composición de la aplicación (Fase 1).
+ * Punto de composición de la aplicación con separación de espacios Cliente / Administrador.
  */
 
 import { createCatalogStore } from "./application/catalog-store.js";
 import { loadInitialCatalog } from "./application/load-initial-catalog.js";
 import { validateCatalogSnapshot } from "./domain/schema.js";
-import { getNowIsoInLaPaz } from "./infrastructure/clock.js";
+import { getNowIsoInLaPaz, getTodayIsoInLaPaz } from "./infrastructure/clock.js";
 import { fetchSeedJson } from "./infrastructure/seed-loader.js";
 import { createLocalStorageRepository } from "./infrastructure/storage-repository.js";
 import { createModalManager } from "./presentation/components/modal.js";
@@ -14,11 +14,35 @@ import {
   createPrintableReceiptCard,
   el
 } from "./presentation/components/status-legend.js";
-import { createRouter } from "./presentation/router.js";
+import { ROLE_DEFAULT_ROUTE, createRouter } from "./presentation/router.js";
 import { renderAdminView } from "./presentation/views/admin-view.js";
 import { renderAvailabilityView } from "./presentation/views/availability-view.js?v=la-paz-gallery";
+import { renderLandingView } from "./presentation/views/landing-view.js";
 import { renderReportsView } from "./presentation/views/reports-view.js";
 import { renderReservationsView } from "./presentation/views/reservations-view.js";
+
+const ROLE_SESSION_KEY = "reserva_canchas_active_role";
+
+function readStoredRole() {
+  try {
+    const val = window.sessionStorage.getItem(ROLE_SESSION_KEY);
+    return val === "client" || val === "admin" ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredRole(role) {
+  try {
+    if (role === "client" || role === "admin") {
+      window.sessionStorage.setItem(ROLE_SESSION_KEY, role);
+    } else {
+      window.sessionStorage.removeItem(ROLE_SESSION_KEY);
+    }
+  } catch {
+    // Sin acceso a sessionStorage: continúa en memoria.
+  }
+}
 
 function setupMobileNavToggle() {
   const toggleBtn = document.getElementById("nav-toggle");
@@ -34,7 +58,10 @@ function setupMobileNavToggle() {
   });
 
   nav.addEventListener("click", (event) => {
-    if (event.target instanceof HTMLElement && event.target.matches("[data-route]")) {
+    if (
+      event.target instanceof HTMLElement &&
+      (event.target.matches("[data-route]") || event.target.id === "switch-role-btn")
+    ) {
       toggleBtn.setAttribute("aria-expanded", "false");
       toggleBtn.setAttribute("aria-label", "Abrir menú principal");
       nav.classList.remove("is-open");
@@ -48,9 +75,12 @@ async function bootstrap() {
   const viewContainer = document.getElementById("app-view");
   const feedbackContainer = document.getElementById("app-feedback");
   const navElement = document.getElementById("main-nav");
+  const navToggleBtn = document.getElementById("nav-toggle");
   const venueTitle = document.getElementById("venue-title");
   const venueMeta = document.getElementById("venue-meta");
+  const activeRoleBadge = document.getElementById("active-role-badge");
   const headerReceiptBtn = document.getElementById("header-receipt-btn");
+  const switchRoleBtn = document.getElementById("switch-role-btn");
   const modal = createModalManager(document.getElementById("app-modal"));
 
   const seedResult = await loadInitialCatalog({
@@ -83,13 +113,16 @@ async function bootstrap() {
   });
 
   const uiState = {
-    gridDate: seedResult.catalog.reservations?.[0]?.date || "",
+    gridDate: getTodayIsoInLaPaz(),
     gridCourtFilter: "ALL",
     filterCourt: "ALL",
     filterStatus: "ALL",
     repCourt: "ALL",
     lastReceipt: null
   };
+
+  let activeRole = readStoredRole();
+  let currentRoute = "inicio";
 
   function openReceiptModal(reservation) {
     if (!reservation) return;
@@ -105,13 +138,28 @@ async function bootstrap() {
     });
   }
 
-  function syncHeaderReceiptButton() {
-    if (!headerReceiptBtn) return;
-    if (uiState.lastReceipt) {
-      headerReceiptBtn.hidden = false;
-      headerReceiptBtn.textContent = "Último comprobante";
-    } else {
-      headerReceiptBtn.hidden = true;
+  function syncHeaderControls() {
+    const onLanding = currentRoute === "inicio" || !activeRole;
+    if (headerReceiptBtn) {
+      headerReceiptBtn.hidden = !uiState.lastReceipt;
+      if (uiState.lastReceipt) {
+        headerReceiptBtn.textContent = "Último comprobante";
+      }
+    }
+    if (switchRoleBtn) {
+      switchRoleBtn.hidden = onLanding;
+    }
+    if (activeRoleBadge) {
+      activeRoleBadge.hidden = onLanding;
+      if (!onLanding) {
+        activeRoleBadge.textContent = activeRole === "admin" ? "Vista Administrador" : "Vista Cliente";
+      }
+    }
+    if (navElement) {
+      navElement.hidden = onLanding && !uiState.lastReceipt;
+    }
+    if (navToggleBtn) {
+      navToggleBtn.style.display = onLanding && !uiState.lastReceipt ? "none" : "";
     }
   }
 
@@ -123,10 +171,9 @@ async function bootstrap() {
 
   function setLastReceipt(reservation) {
     uiState.lastReceipt = reservation;
-    syncHeaderReceiptButton();
+    syncHeaderControls();
   }
 
-  let currentRoute = "disponibilidad";
   const context = {
     uiState,
     modal,
@@ -139,7 +186,29 @@ async function bootstrap() {
     if (venueMeta) {
       venueMeta.textContent = `${catalog.venue.city || "El Alto"} · Zona ${catalog.venue.timezone} · Moneda ${catalog.venue.currency} (${catalog.venue.currencySymbol || "Bs"})`;
     }
-    syncHeaderReceiptButton();
+    syncHeaderControls();
+  }
+
+  const router = createRouter({
+    navElement,
+    getActiveRole: () => activeRole,
+    setActiveRole(role) {
+      activeRole = role;
+      writeStoredRole(role);
+    },
+    onRouteChange(route, role) {
+      currentRoute = route;
+      activeRole = role;
+      renderCurrentRoute();
+    }
+  });
+
+  if (switchRoleBtn) {
+    switchRoleBtn.addEventListener("click", () => {
+      activeRole = null;
+      writeStoredRole(null);
+      router.navigateTo("inicio");
+    });
   }
 
   function renderCurrentRoute() {
@@ -149,6 +218,17 @@ async function bootstrap() {
       feedbackContainer.replaceChildren(createMessageBanner("warn", "Aviso localStorage:", [state.warning]));
     } else {
       feedbackContainer.replaceChildren();
+    }
+
+    if (currentRoute === "inicio" || !activeRole) {
+      renderLandingView(viewContainer, state.catalog, {
+        onSelectRole(selectedRole) {
+          activeRole = selectedRole;
+          writeStoredRole(selectedRole);
+          router.navigateTo(ROLE_DEFAULT_ROUTE[selectedRole] || "inicio");
+        }
+      });
+      return;
     }
 
     if (currentRoute === "reservas") {
@@ -163,15 +243,6 @@ async function bootstrap() {
   }
 
   store.subscribe(() => renderCurrentRoute());
-
-  const router = createRouter({
-    navElement,
-    onRouteChange(route) {
-      currentRoute = route;
-      renderCurrentRoute();
-    }
-  });
-
   router.start();
 }
 

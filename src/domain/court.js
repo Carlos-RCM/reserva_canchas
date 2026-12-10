@@ -84,7 +84,14 @@ export function setCourtActive(catalog, courtId, active) {
 
 export function updateVenueConfig(
   catalog,
-  { advancePercentage, promotionPriority, weatherReschedulePolicy }
+  {
+    advancePercentage,
+    promotionPriority,
+    weatherReschedulePolicy,
+    requireAdvanceToConfirm,
+    holdMinutes,
+    maxPendingPerPhone
+  }
 ) {
   const errors = [];
   if (
@@ -107,6 +114,18 @@ export function updateVenueConfig(
   ) {
     errors.push("Política de reprogramación por clima no reconocida.");
   }
+  if (
+    holdMinutes !== undefined &&
+    (!Number.isInteger(holdMinutes) || holdMinutes < 0 || holdMinutes > 1440)
+  ) {
+    errors.push("El tiempo de retención debe ser un entero entre 0 y 1440 minutos.");
+  }
+  if (
+    maxPendingPerPhone !== undefined &&
+    (!Number.isInteger(maxPendingPerPhone) || maxPendingPerPhone < 0 || maxPendingPerPhone > 20)
+  ) {
+    errors.push("El límite de solicitudes pendientes por teléfono debe estar entre 0 y 20.");
+  }
   if (errors.length > 0) return { ok: false, errors, catalog };
 
   return {
@@ -119,7 +138,17 @@ export function updateVenueConfig(
         advancePercentage,
         promotionPriority: promotionPriority || catalog.venue.promotionPriority,
         weatherReschedulePolicy:
-          weatherReschedulePolicy || catalog.venue.weatherReschedulePolicy || "RECALCULATE_RATE"
+          weatherReschedulePolicy || catalog.venue.weatherReschedulePolicy || "RECALCULATE_RATE",
+        requireAdvanceToConfirm:
+          typeof requireAdvanceToConfirm === "boolean"
+            ? requireAdvanceToConfirm
+            : catalog.venue.requireAdvanceToConfirm ?? true,
+        holdMinutes:
+          holdMinutes !== undefined ? holdMinutes : catalog.venue.holdMinutes ?? 30,
+        maxPendingPerPhone:
+          maxPendingPerPhone !== undefined
+            ? maxPendingPerPhone
+            : catalog.venue.maxPendingPerPhone ?? 2
       }
     }
   };

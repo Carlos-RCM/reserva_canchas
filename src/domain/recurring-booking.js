@@ -328,7 +328,7 @@ export function removeRecurringException(catalog, recurringId, isoDate) {
 /**
  * Construye proyección de disponibilidad de 7 días para una cancha desde startIsoDate.
  */
-export function buildWeeklyAvailability(catalog, court, startIsoDate, daysCount = 7) {
+export function buildWeeklyAvailability(catalog, court, startIsoDate, daysCount = 7, options = {}) {
   if (!court || !isValidIsoDate(startIsoDate)) return [];
   const days = [];
   for (let i = 0; i < daysCount; i += 1) {
@@ -336,7 +336,7 @@ export function buildWeeklyAvailability(catalog, court, startIsoDate, daysCount 
     days.push({
       date,
       weekday: getWeekdayFromIsoDate(date),
-      slots: buildAvailabilityGrid(catalog, court, date)
+      slots: buildAvailabilityGrid(catalog, court, date, options)
     });
   }
   return days;

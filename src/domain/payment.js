@@ -24,7 +24,7 @@ export function derivePaymentStatus(totalMinor, paidMinor) {
  */
 export function registerManualPayment(
   catalog,
-  { reservationId, amountMinor, method, note = "", paymentId },
+  { reservationId, amountMinor, method, note = "", paymentId, confirmIfAdvanceCovered = false },
   nowIso
 ) {
   const errors = [];
@@ -57,6 +57,11 @@ export function registerManualPayment(
 
   const newPaidMinor = reservation.paidMinor + amountMinor;
   const newPaymentStatus = derivePaymentStatus(reservation.totalMinor, newPaidMinor);
+  const autoConfirmed =
+    Boolean(confirmIfAdvanceCovered) &&
+    reservation.status === RESERVATION_STATUS.PENDING &&
+    newPaidMinor >= reservation.advanceRequiredMinor;
+
   const payment = {
     id: paymentId || `pago-${Date.now()}`,
     reservationId,
@@ -70,6 +75,7 @@ export function registerManualPayment(
     r.id === reservationId
       ? {
           ...r,
+          status: autoConfirmed ? RESERVATION_STATUS.CONFIRMED : r.status,
           paidMinor: newPaidMinor,
           paymentStatus: newPaymentStatus,
           updatedAt: nowIso
@@ -80,6 +86,7 @@ export function registerManualPayment(
   return {
     ok: true,
     errors: [],
+    autoConfirmed,
     payment,
     catalog: {
       ...catalog,

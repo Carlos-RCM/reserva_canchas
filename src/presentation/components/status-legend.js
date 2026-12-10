@@ -157,6 +157,9 @@ export function createStatusLegend() {
     item.appendChild(el("span", `badge ${meta.badgeClass}`, meta.label));
     list.appendChild(item);
   }
+  const holdItem = el("li", "legend-item");
+  holdItem.appendChild(el("span", "badge badge--pending-hold", "Pre-reservado"));
+  list.appendChild(holdItem);
   return list;
 }
 
@@ -186,6 +189,31 @@ export function createPrintableReceiptCard(catalog, reservation, onClose) {
   );
   list.appendChild(el("li", "", `Pagado: ${formatCurrencyBob(reservation.paidMinor, symbol)}`));
   list.appendChild(el("li", "", `Saldo pendiente: ${formatCurrencyBob(balanceMinor, symbol)}`));
+  if (reservation.status === RESERVATION_STATUS.PENDING && reservation.holdExpiresAt) {
+    list.appendChild(
+      el("li", "", `Retención de pre-reserva hasta: ${reservation.holdExpiresAt.slice(0, 16).replace("T", " ")}`)
+    );
+  }
+  if (reservation.paymentClaim && reservation.paymentClaim.declaredMethod !== "NONE") {
+    const claimLabel =
+      reservation.paymentClaim.declaredMethod === "QR"
+        ? "QR"
+        : reservation.paymentClaim.declaredMethod === "TRANSFER"
+          ? "Transferencia"
+          : "Efectivo en recepción";
+    list.appendChild(
+      el(
+        "li",
+        "",
+        `Declaración del cliente (pendiente de verificación): ${claimLabel}${reservation.paymentClaim.reference ? ` · Ref: ${reservation.paymentClaim.reference}` : ""}`
+      )
+    );
+  }
+  if (reservation.confirmationExceptionNote) {
+    list.appendChild(
+      el("li", "", `Confirmación excepcional: ${reservation.confirmationExceptionNote}`)
+    );
+  }
   list.appendChild(
     el("li", "", `Normas aceptadas: ${(reservation.acceptedRuleIds || []).join(", ") || "Ninguna"} (${reservation.acceptedAt || "-"})`)
   );
