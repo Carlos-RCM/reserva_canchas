@@ -9,6 +9,7 @@ html {
   line-height: 1.5;
   color: var(--color-text);
   background-color: var(--color-bg);
+  background-image: var(--gradient-la-paz-vertical);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
 }
