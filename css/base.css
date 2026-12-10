@@ -10,6 +10,7 @@ html {
   color: var(--color-text);
   background-color: var(--color-bg);
   font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
@@ -30,6 +31,17 @@ ul {
 
 a {
   color: var(--color-primary);
+}
+
+/* Cifras y horarios alineados en columnas tipo tablero */
+.num-tabular,
+.kpi-value,
+.data-table th,
+.data-table td,
+input[type="time"],
+input[type="date"],
+input[type="number"] {
+  font-variant-numeric: tabular-nums;
 }
 
 :focus-visible {

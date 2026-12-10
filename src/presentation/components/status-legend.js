@@ -77,6 +77,49 @@ export function createFieldGroup(labelText, controlId, controlEl) {
   return group;
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+function createBannerSvg(type) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("class", "banner__icon");
+  svg.setAttribute("aria-hidden", "true");
+
+  const pathsByType = {
+    error: [
+      "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z",
+      "M15 9l-6 6",
+      "M9 9l6 6"
+    ],
+    warn: [
+      "M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z",
+      "M12 9v4",
+      "M12 17h.01"
+    ],
+    success: [
+      "M22 11.08V12a10 10 0 1 1-5.93-9.14",
+      "M22 4 12 14.01l-3-3"
+    ],
+    info: [
+      "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z",
+      "M12 16v-4",
+      "M12 8h.01"
+    ]
+  };
+
+  for (const d of pathsByType[type] || pathsByType.info) {
+    const p = document.createElementNS(SVG_NS, "path");
+    p.setAttribute("d", d);
+    svg.appendChild(p);
+  }
+  return svg;
+}
+
 export function createMessageBanner(type, title, messages = []) {
   const cssType =
     type === "error"
@@ -89,16 +132,20 @@ export function createMessageBanner(type, title, messages = []) {
 
   const box = el("div", `banner ${cssType}`);
   box.setAttribute("role", type === "error" ? "alert" : "status");
-  box.appendChild(el("strong", "", title));
+  box.appendChild(createBannerSvg(type));
+
+  const content = el("div", "banner__content");
+  content.appendChild(el("strong", "", title));
   if (messages.length === 1) {
-    box.appendChild(el("span", "", ` ${messages[0]}`));
+    content.appendChild(el("span", "", ` ${messages[0]}`));
   } else if (messages.length > 1) {
     const ul = el("ul", "meta-list");
     for (const msg of messages) {
       ul.appendChild(el("li", "", msg));
     }
-    box.appendChild(ul);
+    content.appendChild(ul);
   }
+  box.appendChild(content);
   return box;
 }
 

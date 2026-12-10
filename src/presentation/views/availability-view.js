@@ -1,5 +1,5 @@
 /**
- * Vista interactiva de Disponibilidad, Canchas Polifuncionales y Modal de Reserva Puntual (Fase 1).
+ * Vista rediseñada de Disponibilidad, Calendario Semanal y Modal de Reserva Puntual.
  */
 
 import { addDaysIso } from "../../domain/recurring-booking.js";
@@ -15,6 +15,8 @@ import {
   findEntityName
 } from "../components/status-legend.js";
 
+const WEEKDAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+
 function getRulesForCourt(catalog, court) {
   return (catalog.usageRules || []).filter(
     (rule) =>
@@ -25,20 +27,23 @@ function getRulesForCourt(catalog, court) {
 }
 
 function buildCourtCard(catalog, court) {
-  const card = el("article", "card");
-  card.appendChild(el("h3", "", court.name));
-  card.appendChild(
+  const card = el("article", "card court-card");
+  const head = el("div", "court-card__head");
+  head.appendChild(el("h3", "", court.name));
+  head.appendChild(
     el(
       "span",
       `badge ${court.active ? "badge--free" : "badge--blocked"}`,
       court.active ? "Activa" : "Inactiva"
     )
   );
+  card.appendChild(head);
+
   card.appendChild(
     el(
       "p",
-      "section-lead",
-      `${court.surface} · Capacidad base: ${court.capacity} personas · Horario: ${court.openingHours.start}–${court.openingHours.end}`
+      "slot-detail num-tabular",
+      `${court.surface} · Aforo base: ${court.capacity} · Horario: ${court.openingHours.start}–${court.openingHours.end}`
     )
   );
   if (court.description) card.appendChild(el("p", "", court.description));
@@ -51,8 +56,8 @@ function buildCourtCard(catalog, court) {
 
   const pricing = (catalog.pricingRules || []).filter((p) => p.active && p.courtId === court.id);
   if (pricing.length > 0) {
-    card.appendChild(el("p", "field-label", "Tarifas activas:"));
-    const priceList = el("ul", "meta-list");
+    card.appendChild(el("p", "field-label", "Tarifas activas"));
+    const priceList = el("ul", "meta-list num-tabular");
     for (const p of pricing) {
       const label = PRICING_TYPE_LABELS[p.type] || p.type;
       const amount = formatCurrencyBob(p.priceMinor, catalog.venue.currencySymbol || "Bs");
@@ -63,7 +68,7 @@ function buildCourtCard(catalog, court) {
 
   const rules = getRulesForCourt(catalog, court);
   if (rules.length > 0) {
-    card.appendChild(el("p", "field-label", "Normas aplicables:"));
+    card.appendChild(el("p", "field-label", "Normas aplicables"));
     const rulesList = el("ul", "meta-list");
     for (const r of rules) {
       rulesList.appendChild(
@@ -87,12 +92,16 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
   if (activeCourts.length === 0) {
     modal.open({
       title: "Sin canchas activas",
-      renderContent(body) {
+      renderContent(body, { close, setFooter }) {
         body.appendChild(
           createMessageBanner("warn", "No hay canchas disponibles:", [
             "Activa al menos una cancha desde el panel de Administración para registrar reservas."
           ])
         );
+        const closeBtn = el("button", "btn", "Cerrar");
+        closeBtn.type = "button";
+        closeBtn.addEventListener("click", close);
+        setFooter([closeBtn]);
       }
     });
     return;
@@ -105,19 +114,17 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
     date: uiState.formDate || uiState.gridDate || getTodayIsoInLaPaz(),
     startTime: uiState.formStart || "18:00",
     endTime: uiState.formEnd || "19:00",
-    customerName: "",
-    customerPhone: "",
-    notes: "",
     acceptedRules: false
   };
 
   modal.open({
     title: "Solicitar reserva puntual",
-    subtitle: "Revisa tarifa, anticipo y acepta las normas aplicables antes de confirmar.",
+    subtitle: "Completa los bloques, revisa la disponibilidad y acepta las normas para confirmar.",
     size: "lg",
-    renderContent(body, { close }) {
+    renderContent(body, { close, setFooter }) {
       const errorBox = el("div", "");
       const form = el("form", "");
+      form.id = "booking-modal-form";
 
       const chosenCourt =
         activeCourts.find((c) => c.id === draft.courtId) || activeCourts[0];
@@ -126,6 +133,9 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
         draft.sportId = chosenCourt.sportIds[0] || "";
       }
 
+      /* Bloque A: Selección de cancha, modalidad y horario */
+      const blockA = el("div", "modal-block");
+      blockA.appendChild(el("h3", "modal-block__title", "1. Cancha, modalidad y horario"));
       const row1 = el("div", "form-grid");
 
       const fCourt = el("select", "field-control");
@@ -177,9 +187,20 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
       row1.appendChild(createFieldGroup("Fecha", "modal-res-date", fDate));
       row1.appendChild(createFieldGroup("Hora inicio", "modal-res-start", fStart));
       row1.appendChild(createFieldGroup("Hora fin", "modal-res-end", fEnd));
+      blockA.appendChild(row1);
 
+      /* Bloque B: Estado de disponibilidad y tarifa */
+      const blockB = el("div", "modal-block");
+      blockB.appendChild(el("h3", "modal-block__title", "2. Disponibilidad y resumen de tarifa"));
       const quoteContainer = el("div", "");
+      blockB.appendChild(quoteContainer);
+
+      /* Bloque C: Normas de uso y aceptación explícita */
+      const blockC = el("div", "modal-block");
+      blockC.appendChild(el("h3", "modal-block__title", "3. Normas de uso aplicables"));
       const rulesContainer = el("div", "");
+      blockC.appendChild(rulesContainer);
+
       let currentQuote = null;
 
       function refreshQuoteAndRules() {
@@ -207,12 +228,12 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
             createMessageBanner("warn", "Sin tarifa aplicable:", [currentQuote.pricing.error])
           );
         } else {
-          const box = el("div", "quote-box");
+          const box = el("div", "quote-box num-tabular");
           box.appendChild(
             el(
               "strong",
               "",
-              `Disponible · Total: ${formatCurrencyBob(currentQuote.pricing.totalMinor, symbol)} · Anticipo (${catalog.venue.advancePercentage}%): ${formatCurrencyBob(currentQuote.advanceMinor, symbol)}`
+              `Horario libre · Total: ${formatCurrencyBob(currentQuote.pricing.totalMinor, symbol)} · Anticipo (${catalog.venue.advancePercentage}%): ${formatCurrencyBob(currentQuote.advanceMinor, symbol)}`
             )
           );
           const breakdownList = el("ul", "meta-list");
@@ -231,7 +252,6 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
 
         rulesContainer.replaceChildren();
         const rulesBox = el("div", "rules-box");
-        rulesBox.appendChild(el("p", "field-label", "Normas aplicables para esta cancha y modalidad:"));
         if (currentQuote.rules.length === 0) {
           rulesBox.appendChild(el("p", "slot-detail", "Sin normas específicas adicionales registradas."));
         } else {
@@ -248,6 +268,7 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
           rulesBox.appendChild(ul);
         }
 
+        const acceptWrap = el("div", "rules-accept-box");
         const acceptLabel = el("label", "checkbox-item");
         const acceptCheck = document.createElement("input");
         acceptCheck.type = "checkbox";
@@ -260,7 +281,8 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
         acceptLabel.appendChild(
           el("span", "", "He leído y acepto explícitamente las normas de uso aplicables.")
         );
-        rulesBox.appendChild(acceptLabel);
+        acceptWrap.appendChild(acceptLabel);
+        rulesBox.appendChild(acceptWrap);
         rulesContainer.appendChild(rulesBox);
       }
 
@@ -272,6 +294,9 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
         ctrl.addEventListener("change", refreshQuoteAndRules);
       }
 
+      /* Bloque D: Datos del solicitante */
+      const blockD = el("div", "modal-block");
+      blockD.appendChild(el("h3", "modal-block__title", "4. Datos del solicitante"));
       const row2 = el("div", "form-grid");
       const fName = el("input", "field-control");
       fName.type = "text";
@@ -290,25 +315,24 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
       row2.appendChild(createFieldGroup("Nombre / Equipo", "modal-res-name", fName));
       row2.appendChild(createFieldGroup("Teléfono / WhatsApp", "modal-res-phone", fPhone));
       row2.appendChild(createFieldGroup("Notas", "modal-res-notes", fNotes));
+      blockD.appendChild(row2);
 
-      const actions = el("div", "form-actions");
+      form.appendChild(errorBox);
+      form.appendChild(blockA);
+      form.appendChild(blockB);
+      form.appendChild(blockC);
+      form.appendChild(blockD);
+
+      refreshQuoteAndRules();
+
       const cancelBtn = el("button", "btn", "Cancelar");
       cancelBtn.type = "button";
       cancelBtn.addEventListener("click", close);
 
       const submitBtn = el("button", "btn btn--primary", "Confirmar reserva puntual");
       submitBtn.type = "submit";
-      actions.appendChild(cancelBtn);
-      actions.appendChild(submitBtn);
-
-      form.appendChild(errorBox);
-      form.appendChild(row1);
-      form.appendChild(quoteContainer);
-      form.appendChild(rulesContainer);
-      form.appendChild(row2);
-      form.appendChild(actions);
-
-      refreshQuoteAndRules();
+      submitBtn.setAttribute("form", "booking-modal-form");
+      setFooter([cancelBtn, submitBtn]);
 
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -329,6 +353,7 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
           errorBox.replaceChildren(
             createMessageBanner("error", "No se pudo confirmar la reserva:", result.errors)
           );
+          body.scrollTop = 0;
           return;
         }
 
@@ -341,19 +366,45 @@ function openBookingModal({ store, uiState, modal, onBooked }) {
   });
 }
 
-const WEEKDAY_SHORT = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
-
-function renderSlotCell({ slot, court, date, startTime, endTime, store, uiState, modal, setLastReceipt }) {
+function renderSlotCell({
+  slot,
+  court,
+  date,
+  startTime,
+  endTime,
+  symbol,
+  store,
+  uiState,
+  modal,
+  setLastReceipt
+}) {
   const td = document.createElement("td");
   if (!slot) {
-    td.appendChild(el("span", "slot-detail", "Fuera de horario"));
+    td.appendChild(el("div", "slot-cell--offhours", "Fuera de horario"));
     return td;
   }
+
   if (slot.state === GRID_SLOT_STATE.FREE && court.active) {
+    const quote = store.quoteReservation({
+      courtId: court.id,
+      sportId: court.sportIds[0] || "",
+      date,
+      startTime,
+      endTime
+    });
+    const priceText = quote.pricing.ok
+      ? formatCurrencyBob(quote.pricing.totalMinor, symbol)
+      : "Ver tarifa";
+
     const btn = el("button", "slot-pick-btn");
     btn.type = "button";
-    btn.appendChild(el("span", "badge badge--free", "Libre · Reservar"));
-    btn.appendChild(el("span", "slot-detail", `${startTime}–${endTime}`));
+
+    const topRow = el("div", "slot-pick-btn__top");
+    topRow.appendChild(el("span", "badge badge--free", "Libre"));
+    topRow.appendChild(el("span", "slot-pick-btn__price num-tabular", priceText));
+
+    btn.appendChild(topRow);
+    btn.appendChild(el("span", "slot-detail num-tabular", `${startTime}–${endTime} · Reservar`));
     btn.addEventListener("click", () => {
       uiState.formCourtId = court.id;
       uiState.formSportId = court.sportIds[0] || "";
@@ -380,8 +431,15 @@ function renderSlotCell({ slot, court, date, startTime, endTime, store, uiState,
     td.appendChild(btn);
     return td;
   }
+
+  const stateClass =
+    slot.state === GRID_SLOT_STATE.RESERVED
+      ? "slot-cell--reserved"
+      : slot.state === GRID_SLOT_STATE.FIXED
+        ? "slot-cell--fixed"
+        : "slot-cell--blocked";
   const meta = SLOT_STATE_META[slot.state] || SLOT_STATE_META.BLOCKED;
-  const cell = el("div", "slot-cell");
+  const cell = el("div", `slot-cell ${stateClass}`);
   cell.appendChild(el("span", `badge ${meta.badgeClass}`, meta.label));
   cell.appendChild(el("span", "slot-detail", slot.detail));
   td.appendChild(cell);
@@ -391,6 +449,7 @@ function renderSlotCell({ slot, court, date, startTime, endTime, store, uiState,
 export function renderAvailabilityView(container, store, context) {
   const { uiState, modal, setLastReceipt } = context;
   const { catalog } = store.getState();
+  const symbol = catalog.venue.currencySymbol || "Bs";
   const selectedDate = uiState.gridDate || catalog.reservations?.[0]?.date || getTodayIsoInLaPaz();
   const selectedCourtFilter = uiState.gridCourtFilter || "ALL";
   const viewMode = uiState.gridViewMode || "daily";
@@ -398,22 +457,29 @@ export function renderAvailabilityView(container, store, context) {
   container.replaceChildren();
 
   const gridSection = el("section", "section-block");
-  gridSection.appendChild(el("h1", "section-title", "Disponibilidad y Canchas"));
-  gridSection.appendChild(
+
+  const headerBar = el("div", "section-header");
+  const titles = el("div", "section-header__titles");
+  titles.appendChild(el("h1", "section-title", "Disponibilidad y Canchas"));
+  titles.appendChild(
     el(
       "p",
       "section-lead",
-      "Consulta la grilla diaria o el calendario semanal de 7 días y haz clic en cualquier franja Libre para reservar."
+      "Selecciona una franja Libre en la grilla diaria o calendario semanal para reservar al instante."
     )
   );
+  headerBar.appendChild(titles);
 
   if (catalog.isDemoData) {
-    gridSection.appendChild(
-      createMessageBanner("warn", "Datos demo editables:", [
-        `${catalog.demoNotice} Anticipo actual: ${catalog.venue.advancePercentage}%.`
-      ])
+    headerBar.appendChild(
+      el(
+        "span",
+        "demo-chip num-tabular",
+        `Datos demo editables · Anticipo ${catalog.venue.advancePercentage}%`
+      )
     );
   }
+  gridSection.appendChild(headerBar);
 
   if (uiState.gridFeedback) {
     gridSection.appendChild(
@@ -430,7 +496,7 @@ export function renderAvailabilityView(container, store, context) {
   const modeSelect = el("select", "field-control");
   for (const [val, label] of [
     ["daily", "Vista diaria (todas las canchas)"],
-    ["weekly", "Calendario semanal (7 días por cancha)"]
+    ["weekly", "Calendario semanal (7 días)"]
   ]) {
     const opt = el("option", "", label);
     opt.value = val;
@@ -465,7 +531,7 @@ export function renderAvailabilityView(container, store, context) {
     renderAvailabilityView(container, store, context);
   });
 
-  const newResBtn = el("button", "btn btn--primary", "Nueva reserva puntual");
+  const newResBtn = el("button", "btn btn--primary", "+ Nueva reserva puntual");
   newResBtn.type = "button";
   newResBtn.addEventListener("click", () => {
     uiState.formDate = selectedDate;
@@ -511,7 +577,11 @@ export function renderAvailabilityView(container, store, context) {
   }
   toolbar.appendChild(newResBtn);
   gridSection.appendChild(toolbar);
-  gridSection.appendChild(createStatusLegend());
+
+  const legendBar = el("div", "legend-bar");
+  legendBar.appendChild(createStatusLegend());
+  legendBar.appendChild(el("span", "slot-detail", "Tarifas mostradas según horario y modalidad base"));
+  gridSection.appendChild(legendBar);
 
   const tableMount = el("div", "table-scroll");
   if (viewMode === "weekly") {
@@ -525,7 +595,7 @@ export function renderAvailabilityView(container, store, context) {
         new Set(days.flatMap((d) => d.slots.map((s) => `${s.startTime}–${s.endTime}`)))
       ).sort();
 
-      const table = el("table", "data-table");
+      const table = el("table", "data-table data-table--wide");
       const thead = document.createElement("thead");
       const headRow = document.createElement("tr");
       headRow.appendChild(el("th", "cell-nowrap", `Franja (${chosenCourt.name})`));
@@ -549,6 +619,7 @@ export function renderAvailabilityView(container, store, context) {
               date: day.date,
               startTime,
               endTime,
+              symbol,
               store,
               uiState,
               modal,
@@ -580,7 +651,7 @@ export function renderAvailabilityView(container, store, context) {
       const table = el("table", "data-table");
       const thead = document.createElement("thead");
       const headRow = document.createElement("tr");
-      headRow.appendChild(el("th", "", "Franja horaria"));
+      headRow.appendChild(el("th", "cell-nowrap", "Franja horaria"));
       for (const entry of timelines) {
         headRow.appendChild(el("th", "", entry.court.name));
       }
@@ -602,6 +673,7 @@ export function renderAvailabilityView(container, store, context) {
               date: selectedDate,
               startTime,
               endTime,
+              symbol,
               store,
               uiState,
               modal,

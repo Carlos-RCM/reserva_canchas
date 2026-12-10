@@ -1,9 +1,9 @@
 /**
- * Vista de Gestión de Reservas, Reprogramaciones, Historial, Pagos Manuales y Turnos Fijos (Fase 2).
+ * Vista rediseñada de Reservas, Finanzas Tabulares, Reprogramaciones, Historial y Turnos Fijos.
  */
 
 import { calculateBalanceMinor } from "../../domain/payment.js";
-import { PAYMENT_METHOD, RESERVATION_STATUS } from "../../domain/schema.js";
+import { PAYMENT_METHOD, PAYMENT_STATUS, RESERVATION_STATUS } from "../../domain/schema.js";
 import {
   formatCurrencyBob,
   getTodayIsoInLaPaz,
@@ -21,13 +21,19 @@ import {
 
 const WEEKDAY_NAMES = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 
+function getPaymentBadgeClass(paymentStatus) {
+  if (paymentStatus === PAYMENT_STATUS.PAID) return "badge--paid";
+  if (paymentStatus === PAYMENT_STATUS.ADVANCE_PARTIAL) return "badge--partial";
+  return "badge--unpaid";
+}
+
 function openManualPaymentModal({ store, modal, reservation, symbol, onPaid }) {
   const balanceMinor = calculateBalanceMinor(reservation);
 
   modal.open({
     title: `Registrar pago manual · ${reservation.id}`,
     subtitle: `Saldo pendiente: ${formatCurrencyBob(balanceMinor, symbol)}`,
-    renderContent(body, { close }) {
+    renderContent(body, { close, setFooter }) {
       const errorBox = el("div", "");
       body.appendChild(errorBox);
       body.appendChild(
@@ -36,7 +42,8 @@ function openManualPaymentModal({ store, modal, reservation, symbol, onPaid }) {
         ])
       );
 
-      const form = el("form", "");
+      const form = el("form", "modal-block");
+      form.id = "manual-payment-form";
       const grid = el("div", "form-grid");
 
       const amountInput = el("input", "field-control");
@@ -60,19 +67,16 @@ function openManualPaymentModal({ store, modal, reservation, symbol, onPaid }) {
       grid.appendChild(createFieldGroup(`Monto (${symbol})`, "modal-pay-amt", amountInput));
       grid.appendChild(createFieldGroup("Método de pago", "modal-pay-method", methodSelect));
       grid.appendChild(createFieldGroup("Observación", "modal-pay-note", noteInput));
+      form.appendChild(grid);
 
-      const actions = el("div", "form-actions");
       const cancelBtn = el("button", "btn", "Cancelar");
       cancelBtn.type = "button";
       cancelBtn.addEventListener("click", close);
 
       const submitBtn = el("button", "btn btn--primary", "Guardar pago manual");
       submitBtn.type = "submit";
-      actions.appendChild(cancelBtn);
-      actions.appendChild(submitBtn);
-
-      form.appendChild(grid);
-      form.appendChild(actions);
+      submitBtn.setAttribute("form", "manual-payment-form");
+      setFooter([cancelBtn, submitBtn]);
 
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -113,9 +117,13 @@ function openRescheduleModal({ store, modal, reservation, symbol, onRescheduled 
     title: `Reprogramar reserva · ${reservation.id}`,
     subtitle: `Actual: ${findEntityName(catalog.courts, reservation.courtId)} · ${reservation.date} ${reservation.startTime}–${reservation.endTime}`,
     size: "lg",
-    renderContent(body, { close }) {
+    renderContent(body, { close, setFooter }) {
       const errorBox = el("div", "");
       const form = el("form", "");
+      form.id = "reschedule-modal-form";
+
+      const block = el("div", "modal-block");
+      block.appendChild(el("h3", "modal-block__title", "Nuevo horario y motivo"));
       const grid = el("div", "form-grid");
 
       const rCourt = el("select", "field-control");
@@ -168,8 +176,9 @@ function openRescheduleModal({ store, modal, reservation, symbol, onRescheduled 
       grid.appendChild(createFieldGroup("Inicio", "rsc-start", rStart));
       grid.appendChild(createFieldGroup("Fin", "rsc-end", rEnd));
       grid.appendChild(createFieldGroup("Motivo", "rsc-reason", rReason));
+      block.appendChild(grid);
 
-      const weatherLabel = el("label", "checkbox-item");
+      const weatherLabel = el("label", "checkbox-item rules-accept-box");
       const weatherCheck = document.createElement("input");
       weatherCheck.type = "checkbox";
       weatherLabel.appendChild(weatherCheck);
@@ -177,9 +186,10 @@ function openRescheduleModal({ store, modal, reservation, symbol, onRescheduled 
         el(
           "span",
           "",
-          `Reprogramación por contingencia climática / bloqueo (Política vigente: ${policy === "KEEP_ORIGINAL_PRICE" ? "Conservar tarifa original" : "Recalcular tarifa del nuevo horario"})`
+          `Contingencia climática / bloqueo (Política vigente: ${policy === "KEEP_ORIGINAL_PRICE" ? "Conservar tarifa original" : "Recalcular tarifa del nuevo horario"})`
         )
       );
+      block.appendChild(weatherLabel);
 
       const previewBox = el("div", "");
       function refreshPreview() {
@@ -212,21 +222,17 @@ function openRescheduleModal({ store, modal, reservation, symbol, onRescheduled 
         ctrl.addEventListener("change", refreshPreview);
       }
 
-      const actions = el("div", "form-actions");
       const cancelBtn = el("button", "btn", "Cancelar");
       cancelBtn.type = "button";
       cancelBtn.addEventListener("click", close);
       const saveBtn = el("button", "btn btn--primary", "Confirmar reprogramación");
       saveBtn.type = "submit";
-      actions.appendChild(cancelBtn);
-      actions.appendChild(saveBtn);
+      saveBtn.setAttribute("form", "reschedule-modal-form");
+      setFooter([cancelBtn, saveBtn]);
 
       form.appendChild(errorBox);
-      form.appendChild(grid);
-      form.appendChild(weatherLabel);
+      form.appendChild(block);
       form.appendChild(previewBox);
-      form.appendChild(actions);
-
       refreshPreview();
 
       form.addEventListener("submit", (event) => {
@@ -264,8 +270,10 @@ function openHistoryModal({ store, modal, reservation, symbol }) {
     title: `Historial de reserva · ${reservation.id}`,
     subtitle: `${reservation.customer.name} · ${findEntityName(catalog.courts, reservation.courtId)}`,
     size: "lg",
-    renderContent(body, { close }) {
-      const info = el("ul", "meta-list");
+    renderContent(body, { close, setFooter }) {
+      const infoBlock = el("div", "modal-block");
+      infoBlock.appendChild(el("h3", "modal-block__title", "Trazabilidad general"));
+      const info = el("ul", "meta-list num-tabular");
       info.appendChild(el("li", "", `Creada: ${reservation.createdAt}`));
       info.appendChild(el("li", "", `Última actualización: ${reservation.updatedAt}`));
       info.appendChild(
@@ -274,14 +282,15 @@ function openHistoryModal({ store, modal, reservation, symbol }) {
       info.appendChild(
         el("li", "", `Estado actual: ${RESERVATION_STATUS_LABELS[reservation.status] || reservation.status}`)
       );
-      body.appendChild(info);
+      infoBlock.appendChild(info);
+      body.appendChild(infoBlock);
 
-      body.appendChild(el("hr", "modal-divider"));
-      body.appendChild(el("h3", "", "Reprogramaciones"));
+      const resBlock = el("div", "modal-block");
+      resBlock.appendChild(el("h3", "modal-block__title", "Reprogramaciones"));
       if (reschedules.length === 0) {
-        body.appendChild(el("p", "slot-detail", "Sin reprogramaciones registradas."));
+        resBlock.appendChild(el("p", "slot-detail", "Sin reprogramaciones registradas."));
       } else {
-        const rList = el("ul", "meta-list");
+        const rList = el("ul", "meta-list num-tabular");
         for (const h of reschedules) {
           rList.appendChild(
             el(
@@ -291,15 +300,16 @@ function openHistoryModal({ store, modal, reservation, symbol }) {
             )
           );
         }
-        body.appendChild(rList);
+        resBlock.appendChild(rList);
       }
+      body.appendChild(resBlock);
 
-      body.appendChild(el("hr", "modal-divider"));
-      body.appendChild(el("h3", "", "Pagos manuales registrados"));
+      const payBlock = el("div", "modal-block");
+      payBlock.appendChild(el("h3", "modal-block__title", "Pagos manuales registrados"));
       if (payments.length === 0) {
-        body.appendChild(el("p", "slot-detail", "Sin pagos registrados."));
+        payBlock.appendChild(el("p", "slot-detail", "Sin pagos registrados."));
       } else {
-        const pList = el("ul", "meta-list");
+        const pList = el("ul", "meta-list num-tabular");
         for (const p of payments) {
           pList.appendChild(
             el(
@@ -309,15 +319,14 @@ function openHistoryModal({ store, modal, reservation, symbol }) {
             )
           );
         }
-        body.appendChild(pList);
+        payBlock.appendChild(pList);
       }
+      body.appendChild(payBlock);
 
-      const actions = el("div", "form-actions");
       const closeBtn = el("button", "btn", "Cerrar");
       closeBtn.type = "button";
       closeBtn.addEventListener("click", close);
-      actions.appendChild(closeBtn);
-      body.appendChild(actions);
+      setFooter([closeBtn]);
     }
   });
 }
@@ -330,7 +339,7 @@ function openRecurringModal({ store, modal, onCreated }) {
     title: "Nuevo turno fijo semanal",
     subtitle: "Reserva un horario semanal recurrente dentro de un rango de vigencia.",
     size: "lg",
-    renderContent(body, { close }) {
+    renderContent(body, { close, setFooter }) {
       const errorBox = el("div", "");
       if (activeCourts.length === 0) {
         body.appendChild(
@@ -342,6 +351,9 @@ function openRecurringModal({ store, modal, onCreated }) {
       }
 
       const form = el("form", "");
+      form.id = "recurring-modal-form";
+      const block = el("div", "modal-block");
+      block.appendChild(el("h3", "modal-block__title", "Configuración de serie semanal"));
       const grid = el("div", "form-grid");
 
       const fCourt = el("select", "field-control");
@@ -412,28 +424,27 @@ function openRecurringModal({ store, modal, onCreated }) {
       grid.appendChild(createFieldGroup("Vigente hasta", "rec-until", fUntil));
       grid.appendChild(createFieldGroup("Cliente / Equipo", "rec-name", fName));
       grid.appendChild(createFieldGroup("Teléfono", "rec-phone", fPhone));
+      block.appendChild(grid);
 
-      const skipLabel = el("label", "checkbox-item");
+      const skipLabel = el("label", "checkbox-item rules-accept-box");
       const skipCheck = document.createElement("input");
       skipCheck.type = "checkbox";
       skipLabel.appendChild(skipCheck);
       skipLabel.appendChild(
         el("span", "", "Omitir automáticamente fechas puntuales ya ocupadas agregándolas como excepciones.")
       );
+      block.appendChild(skipLabel);
 
-      const actions = el("div", "form-actions");
       const cancelBtn = el("button", "btn", "Cancelar");
       cancelBtn.type = "button";
       cancelBtn.addEventListener("click", close);
       const saveBtn = el("button", "btn btn--primary", "Registrar turno fijo");
       saveBtn.type = "submit";
-      actions.appendChild(cancelBtn);
-      actions.appendChild(saveBtn);
+      saveBtn.setAttribute("form", "recurring-modal-form");
+      setFooter([cancelBtn, saveBtn]);
 
       form.appendChild(errorBox);
-      form.appendChild(grid);
-      form.appendChild(skipLabel);
-      form.appendChild(actions);
+      form.appendChild(block);
 
       form.addEventListener("submit", (event) => {
         event.preventDefault();
@@ -471,7 +482,12 @@ function openExceptionsModal({ store, modal, recurringId }) {
     title: `Excepciones del turno fijo · ${recurringId}`,
     subtitle: "Libera fechas puntuales (feriados, lluvia o suspensión) sin cancelar toda la serie.",
     size: "lg",
-    renderContent(body, { close }) {
+    renderContent(body, { close, setFooter }) {
+      const closeBtn = el("button", "btn", "Cerrar");
+      closeBtn.type = "button";
+      closeBtn.addEventListener("click", close);
+      setFooter([closeBtn]);
+
       function paint() {
         body.replaceChildren();
         const { catalog } = store.getState();
@@ -490,7 +506,7 @@ function openExceptionsModal({ store, modal, recurringId }) {
         body.appendChild(
           el(
             "p",
-            "section-lead",
+            "section-lead num-tabular",
             `${findEntityName(catalog.courts, rec.courtId)} · ${WEEKDAY_NAMES[rec.weekday]} ${rec.startTime}–${rec.endTime} · Vigencia ${rec.validFrom} al ${rec.validUntil}`
           )
         );
@@ -520,7 +536,7 @@ function openExceptionsModal({ store, modal, recurringId }) {
         if ((rec.exceptions || []).length === 0) {
           body.appendChild(el("p", "slot-detail", "No hay fechas liberadas como excepción."));
         } else {
-          const ul = el("ul", "meta-list");
+          const ul = el("ul", "meta-list num-tabular");
           for (const dateStr of rec.exceptions) {
             const li = el("li", "");
             li.textContent = `${dateStr} `;
@@ -545,7 +561,7 @@ function openExceptionsModal({ store, modal, recurringId }) {
         if (occs.length === 0) {
           body.appendChild(el("p", "slot-detail", "Sin ocurrencias futuras en vigencia."));
         } else {
-          const occList = el("ul", "meta-list");
+          const occList = el("ul", "meta-list num-tabular");
           for (const occ of occs) {
             occList.appendChild(
               el("li", "", `${occ.date} · ${occ.isException ? "Excepción (Libre)" : "Turno fijo activo"}`)
@@ -553,13 +569,6 @@ function openExceptionsModal({ store, modal, recurringId }) {
           }
           body.appendChild(occList);
         }
-
-        const actions = el("div", "form-actions");
-        const closeBtn = el("button", "btn", "Cerrar");
-        closeBtn.type = "button";
-        closeBtn.addEventListener("click", close);
-        actions.appendChild(closeBtn);
-        body.appendChild(actions);
       }
 
       paint();
@@ -593,7 +602,6 @@ export function renderReservationsView(container, store, context) {
     );
   }
 
-  // Filtros ampliados (Fase 2)
   const filtersToolbar = el("div", "toolbar");
   const fFrom = el("input", "field-control");
   fFrom.type = "date";
@@ -692,7 +700,7 @@ export function renderReservationsView(container, store, context) {
       el("p", "empty-state", "No hay reservas que coincidan con los filtros seleccionados.")
     );
   } else {
-    const table = el("table", "data-table");
+    const table = el("table", "data-table data-table--wide");
     const thead = document.createElement("thead");
     const hr = document.createElement("tr");
     for (const h of [
@@ -712,7 +720,7 @@ export function renderReservationsView(container, store, context) {
     const tbody = document.createElement("tbody");
     for (const res of rows) {
       const tr = document.createElement("tr");
-      tr.appendChild(el("td", "", `${res.id}\n${res.date} · ${res.startTime}–${res.endTime}`));
+      tr.appendChild(el("td", "cell-nowrap", `${res.id}\n${res.date} · ${res.startTime}–${res.endTime}`));
       tr.appendChild(
         el(
           "td",
@@ -735,18 +743,29 @@ export function renderReservationsView(container, store, context) {
       }
       tr.appendChild(statusTd);
 
+      /* Columna Finanzas separada visualmente: badge semántico + cifras tabulares alineadas */
       const balanceMinor = calculateBalanceMinor(res);
-      const payTd = document.createElement("td");
-      payTd.appendChild(
-        el("span", "badge badge--fixed", PAYMENT_STATUS_LABELS[res.paymentStatus] || res.paymentStatus)
-      );
-      payTd.appendChild(
+      const payTd = el("td", "cell-nowrap");
+      const finCell = el("div", "finance-cell");
+      finCell.appendChild(
         el(
-          "div",
-          "slot-detail",
-          `Total: ${formatCurrencyBob(res.totalMinor, symbol)} | Pagado: ${formatCurrencyBob(res.paidMinor, symbol)} | Saldo: ${formatCurrencyBob(balanceMinor, symbol)}`
+          "span",
+          `badge ${getPaymentBadgeClass(res.paymentStatus)}`,
+          PAYMENT_STATUS_LABELS[res.paymentStatus] || res.paymentStatus
         )
       );
+      const figures = el("div", "finance-figures num-tabular");
+      figures.appendChild(el("span", "", "Total:"));
+      figures.appendChild(el("strong", "", formatCurrencyBob(res.totalMinor, symbol)));
+      figures.appendChild(el("span", "", "Pagado:"));
+      figures.appendChild(el("strong", "", formatCurrencyBob(res.paidMinor, symbol)));
+      const balLabel = el("span", balanceMinor > 0 ? "finance-balance--due" : "", "Saldo:");
+      const balVal = el("strong", "", formatCurrencyBob(balanceMinor, symbol));
+      if (balanceMinor > 0) balVal.style.color = "var(--color-blocked-text)";
+      figures.appendChild(balLabel);
+      figures.appendChild(balVal);
+      finCell.appendChild(figures);
+      payTd.appendChild(finCell);
       tr.appendChild(payTd);
 
       const stateActionsTd = el("td", "cell-nowrap");
@@ -885,7 +904,6 @@ export function renderReservationsView(container, store, context) {
   section.appendChild(tableWrap);
   container.appendChild(section);
 
-  // Gestión completa de turnos fijos semanales y excepciones (Fase 2)
   const recSection = el("section", "section-block");
   recSection.appendChild(el("h2", "section-title", "Turnos fijos semanales y excepciones"));
   recSection.appendChild(
@@ -897,7 +915,7 @@ export function renderReservationsView(container, store, context) {
   );
 
   const recToolbar = el("div", "toolbar");
-  const newRecBtn = el("button", "btn btn--primary", "Nuevo turno fijo");
+  const newRecBtn = el("button", "btn btn--primary", "+ Nuevo turno fijo");
   newRecBtn.type = "button";
   newRecBtn.addEventListener("click", () => {
     openRecurringModal({

@@ -1,5 +1,5 @@
 /**
- * Vista de Reportes Básicos de Ocupación, Ingresos y Saldos (Fase 1).
+ * Vista rediseñada de Reportes Operativos y Financieros con proporciones y barras por método.
  */
 
 import { PAYMENT_METHOD } from "../../domain/schema.js";
@@ -21,7 +21,7 @@ export function renderReportsView(container, store, uiState) {
     el(
       "p",
       "section-lead",
-      "Resumen de ocupación, ingresos cobrados manualmente y saldos pendientes por cobrar."
+      "Indicadores de ocupación, recaudación proporcional, ingresos manuales por método y saldos por cobrar."
     )
   );
 
@@ -45,9 +45,19 @@ export function renderReportsView(container, store, uiState) {
   }
   rCourt.value = uiState.repCourt || "ALL";
 
+  const clearBtn = el("button", "btn", "Limpiar rango");
+  clearBtn.type = "button";
+  clearBtn.addEventListener("click", () => {
+    uiState.repFrom = "";
+    uiState.repTo = "";
+    uiState.repCourt = "ALL";
+    renderReportsView(container, store, uiState);
+  });
+
   toolbar.appendChild(createFieldGroup("Desde", "rep-from", rFrom));
   toolbar.appendChild(createFieldGroup("Hasta", "rep-to", rTo));
   toolbar.appendChild(createFieldGroup("Cancha", "rep-court", rCourt));
+  toolbar.appendChild(clearBtn);
   section.appendChild(toolbar);
 
   for (const ctrl of [rFrom, rTo, rCourt]) {
@@ -65,41 +75,107 @@ export function renderReportsView(container, store, uiState) {
     courtId: uiState.repCourt
   });
 
+  /* KPIs con énfasis numérico tabular */
   const kpis = el("div", "kpi-grid");
-  for (const [label, value] of [
-    ["Reservas activas", String(report.activeReservationsCount)],
-    ["Total facturado", formatCurrencyBob(report.totalBilledMinor, symbol)],
-    ["Ingresos cobrados", formatCurrencyBob(report.totalCollectedMinor, symbol)],
-    ["Saldos por cobrar", formatCurrencyBob(report.totalPendingBalanceMinor, symbol)]
-  ]) {
-    const card = el("div", "kpi-card");
-    card.appendChild(el("p", "kpi-label", label));
-    card.appendChild(el("p", "kpi-value", value));
+  const kpiItems = [
+    { label: "Reservas activas", value: String(report.activeReservationsCount), warn: false },
+    { label: "Total facturado", value: formatCurrencyBob(report.totalBilledMinor, symbol), warn: false },
+    { label: "Ingresos cobrados", value: formatCurrencyBob(report.totalCollectedMinor, symbol), warn: false },
+    {
+      label: "Saldos por cobrar",
+      value: formatCurrencyBob(report.totalPendingBalanceMinor, symbol),
+      warn: report.totalPendingBalanceMinor > 0
+    }
+  ];
+  for (const item of kpiItems) {
+    const card = el("div", `kpi-card${item.warn ? " kpi-card--warn" : ""}`);
+    card.appendChild(el("p", "kpi-label", item.label));
+    card.appendChild(el("p", "kpi-value", item.value));
     kpis.appendChild(card);
   }
   section.appendChild(kpis);
 
+  /* Proporción Cobrado vs. Saldo pendiente */
+  const collectedPct =
+    report.totalBilledMinor > 0
+      ? Math.round((report.totalCollectedMinor / report.totalBilledMinor) * 100)
+      : 0;
+  const pendingPct = report.totalBilledMinor > 0 ? 100 - collectedPct : 0;
+
+  const ratioCard = el("article", "card ratio-card");
+  ratioCard.appendChild(el("h2", "", "Proporción de recaudación"));
+  const ratioHeader = el("div", "ratio-header num-tabular");
+  ratioHeader.appendChild(
+    el(
+      "span",
+      "",
+      `Cobrado: ${formatCurrencyBob(report.totalCollectedMinor, symbol)} (${collectedPct}%)`
+    )
+  );
+  ratioHeader.appendChild(
+    el(
+      "span",
+      "",
+      `Pendiente: ${formatCurrencyBob(report.totalPendingBalanceMinor, symbol)} (${pendingPct}%)`
+    )
+  );
+  ratioCard.appendChild(ratioHeader);
+
+  const track = el("div", "progress-track");
+  track.setAttribute("role", "progressbar");
+  track.setAttribute("aria-valuenow", String(collectedPct));
+  track.setAttribute("aria-valuemin", "0");
+  track.setAttribute("aria-valuemax", "100");
+  const fill = el("div", "progress-fill");
+  fill.style.width = `${collectedPct}%`;
+  track.appendChild(fill);
+  ratioCard.appendChild(track);
+  section.appendChild(ratioCard);
+
+  /* Cobros por método manual con barra proporcional y montos alineados */
   const methodsCard = el("article", "card section-block");
   methodsCard.appendChild(el("h2", "", "Cobros por método manual"));
-  const mList = el("ul", "meta-list");
+  const totalMethodsMinor = Object.values(PAYMENT_METHOD).reduce(
+    (sum, m) => sum + (report.byMethodMinor[m] || 0),
+    0
+  );
+
+  const methodBars = el("div", "method-bars");
   for (const method of Object.values(PAYMENT_METHOD)) {
-    mList.appendChild(
-      el(
-        "li",
-        "",
-        `${PAYMENT_METHOD_LABELS[method]}: ${formatCurrencyBob(report.byMethodMinor[method] || 0, symbol)}`
-      )
-    );
+    const amountMinor = report.byMethodMinor[method] || 0;
+    const pct = totalMethodsMinor > 0 ? Math.round((amountMinor / totalMethodsMinor) * 100) : 0;
+
+    const row = el("div", "method-row");
+    const top = el("div", "method-row__top");
+    top.appendChild(el("span", "", `${PAYMENT_METHOD_LABELS[method]} (${pct}%)`));
+    top.appendChild(el("span", "method-row__amount", formatCurrencyBob(amountMinor, symbol)));
+    row.appendChild(top);
+
+    const mTrack = el("div", "progress-track");
+    const mFill = el("div", "progress-fill");
+    mFill.style.width = `${pct}%`;
+    mTrack.appendChild(mFill);
+    row.appendChild(mTrack);
+
+    methodBars.appendChild(row);
   }
-  methodsCard.appendChild(mList);
+  methodsCard.appendChild(methodBars);
   section.appendChild(methodsCard);
 
+  /* Ocupación por cancha */
   const occWrap = el("div", "table-scroll");
   const occTable = el("table", "data-table");
   const thead = document.createElement("thead");
   const hr = document.createElement("tr");
-  for (const h of ["Cancha", "Reservas activas", "Franjas reservadas", "Franjas bloqueadas", "Cobrado", "Por cobrar"]) {
-    hr.appendChild(el("th", "", h));
+  for (const h of [
+    "Cancha",
+    "Reservas activas",
+    "Franjas reservadas",
+    "Franjas bloqueadas",
+    "Cobrado",
+    "Por cobrar"
+  ]) {
+    hr.appendChild(el("th", "cell-nowrap", h));
   }
   thead.appendChild(hr);
   occTable.appendChild(thead);
@@ -108,11 +184,11 @@ export function renderReportsView(container, store, uiState) {
   for (const row of report.occupancyByCourt) {
     const tr = document.createElement("tr");
     tr.appendChild(el("td", "", `${row.courtName}${row.active ? "" : " (Inactiva)"}`));
-    tr.appendChild(el("td", "", String(row.reservationCount)));
-    tr.appendChild(el("td", "", String(row.reservedSlots)));
-    tr.appendChild(el("td", "", String(row.blockedSlots)));
-    tr.appendChild(el("td", "", formatCurrencyBob(row.collectedMinor, symbol)));
-    tr.appendChild(el("td", "", formatCurrencyBob(row.pendingMinor, symbol)));
+    tr.appendChild(el("td", "num-tabular", String(row.reservationCount)));
+    tr.appendChild(el("td", "num-tabular", String(row.reservedSlots)));
+    tr.appendChild(el("td", "num-tabular", String(row.blockedSlots)));
+    tr.appendChild(el("td", "num-tabular", formatCurrencyBob(row.collectedMinor, symbol)));
+    tr.appendChild(el("td", "num-tabular", formatCurrencyBob(row.pendingMinor, symbol)));
     tbody.appendChild(tr);
   }
   occTable.appendChild(tbody);
