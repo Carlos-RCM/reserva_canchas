@@ -2,10 +2,11 @@
  * Vista rediseñada de Reportes Operativos y Financieros con proporciones y barras por método.
  */
 
-import { PAYMENT_METHOD } from "../../domain/schema.js";
+import { PAYMENT_METHOD, RESERVATION_STATUS } from "../../domain/schema.js";
 import { formatCurrencyBob } from "../../infrastructure/clock.js";
 import {
   PAYMENT_METHOD_LABELS,
+  RESERVATION_STATUS_LABELS,
   createFieldGroup,
   el
 } from "../components/status-legend.js";
@@ -21,7 +22,7 @@ export function renderReportsView(container, store, uiState) {
     el(
       "p",
       "section-lead",
-      "Indicadores de ocupación, recaudación proporcional, ingresos manuales por método y saldos por cobrar."
+      "Indicadores de ocupación, estados operativos, recaudación proporcional y saldos por cobrar."
     )
   );
 
@@ -85,6 +86,16 @@ export function renderReportsView(container, store, uiState) {
       label: "Saldos por cobrar",
       value: formatCurrencyBob(report.totalPendingBalanceMinor, symbol),
       warn: report.totalPendingBalanceMinor > 0
+    },
+    {
+      label: "Reservas canceladas",
+      value: String(report.cancelledReservationsCount),
+      warn: report.cancelledReservationsCount > 0
+    },
+    {
+      label: "No show",
+      value: String(report.statusCounts[RESERVATION_STATUS.NO_SHOW]),
+      warn: report.statusCounts[RESERVATION_STATUS.NO_SHOW] > 0
     }
   ];
   for (const item of kpiItems) {
@@ -162,6 +173,57 @@ export function renderReportsView(container, store, uiState) {
   methodsCard.appendChild(methodBars);
   section.appendChild(methodsCard);
 
+  /* Distribución por estado operativo */
+  const statusCard = el("article", "card section-block");
+  statusCard.appendChild(el("h2", "", "Reservas por estado"));
+  const statusBars = el("div", "method-bars");
+  const statusTotal = Object.values(report.statusCounts).reduce((sum, count) => sum + count, 0);
+  for (const status of Object.values(RESERVATION_STATUS)) {
+    const count = report.statusCounts[status] || 0;
+    const pct = statusTotal > 0 ? Math.round((count / statusTotal) * 100) : 0;
+    const row = el("div", "method-row");
+    const top = el("div", "method-row__top");
+    top.appendChild(el("span", "", `${RESERVATION_STATUS_LABELS[status]} (${pct}%)`));
+    top.appendChild(el("span", "method-row__amount", String(count)));
+    row.appendChild(top);
+    const track = el("div", "progress-track");
+    const fill = el("div", "progress-fill");
+    fill.style.width = `${pct}%`;
+    track.appendChild(fill);
+    row.appendChild(track);
+    statusBars.appendChild(row);
+  }
+  statusCard.appendChild(statusBars);
+  section.appendChild(statusCard);
+
+  /* Desglose por modalidad */
+  const sportCard = el("article", "card section-block");
+  sportCard.appendChild(el("h2", "", "Ocupación por modalidad"));
+  const sportWrap = el("div", "table-scroll");
+  const sportTable = el("table", "data-table");
+  const sportThead = document.createElement("thead");
+  const sportHeader = document.createElement("tr");
+  for (const header of ["Modalidad", "Reservas activas", "Franjas reservadas", "Cobrado", "Por cobrar"]) {
+    sportHeader.appendChild(el("th", "cell-nowrap", header));
+  }
+  sportThead.appendChild(sportHeader);
+  sportTable.appendChild(sportThead);
+
+  const sportTbody = document.createElement("tbody");
+  for (const row of report.bySport) {
+    const tr = document.createElement("tr");
+    tr.appendChild(el("td", "", row.sportId));
+    tr.appendChild(el("td", "num-tabular", String(row.reservationCount)));
+    tr.appendChild(el("td", "num-tabular", String(row.reservedSlots)));
+    tr.appendChild(el("td", "num-tabular", formatCurrencyBob(row.collectedMinor, symbol)));
+    tr.appendChild(el("td", "num-tabular", formatCurrencyBob(row.pendingMinor, symbol)));
+    sportTbody.appendChild(tr);
+  }
+  sportTable.appendChild(sportTbody);
+  sportWrap.appendChild(sportTable);
+  sportCard.appendChild(sportWrap);
+  section.appendChild(sportCard);
+
   /* Ocupación por cancha */
   const occWrap = el("div", "table-scroll");
   const occTable = el("table", "data-table");
@@ -171,6 +233,7 @@ export function renderReportsView(container, store, uiState) {
     "Cancha",
     "Reservas activas",
     "Franjas reservadas",
+    "Ocupación",
     "Franjas bloqueadas",
     "Cobrado",
     "Por cobrar"
@@ -186,6 +249,7 @@ export function renderReportsView(container, store, uiState) {
     tr.appendChild(el("td", "", `${row.courtName}${row.active ? "" : " (Inactiva)"}`));
     tr.appendChild(el("td", "num-tabular", String(row.reservationCount)));
     tr.appendChild(el("td", "num-tabular", String(row.reservedSlots)));
+    tr.appendChild(el("td", "num-tabular", `${row.occupancyPct}%`));
     tr.appendChild(el("td", "num-tabular", String(row.blockedSlots)));
     tr.appendChild(el("td", "num-tabular", formatCurrencyBob(row.collectedMinor, symbol)));
     tr.appendChild(el("td", "num-tabular", formatCurrencyBob(row.pendingMinor, symbol)));

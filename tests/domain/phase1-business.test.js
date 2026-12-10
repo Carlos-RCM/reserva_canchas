@@ -267,4 +267,10 @@ test("administración de canchas polifuncionales y reportes básicos", async () 
   assert.equal(report.totalPendingBalanceMinor, 23800);
   assert.equal(report.byMethodMinor[PAYMENT_METHOD.QR], 4200);
   assert.equal(report.byMethodMinor[PAYMENT_METHOD.CASH], 12000);
+  assert.equal(report.statusCounts[RESERVATION_STATUS.CONFIRMED], 2);
+  assert.equal(report.statusCounts[RESERVATION_STATUS.PENDING], 1);
+  assert.equal(report.statusCounts[RESERVATION_STATUS.NO_SHOW], 0);
+  assert.ok(report.occupancyByCourt.every((row) => row.availableSlots > 0));
+  assert.ok(report.occupancyByCourt.every((row) => row.occupancyPct >= 0 && row.occupancyPct <= 100));
+  assert.ok(report.bySport.some((row) => row.sportId === "futbol-7"));
 });
