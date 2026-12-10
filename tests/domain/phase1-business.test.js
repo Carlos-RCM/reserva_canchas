@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { checkAvailability, intervalsOverlap } from "../../src/domain/availability.js";
+import {
+  buildAvailabilityGrid,
+  checkAvailability,
+  intervalsOverlap,
+  isPastDateTime
+} from "../../src/domain/availability.js";
 import { registerManualPayment } from "../../src/domain/payment.js";
 import {
   PROMOTION_PRIORITY_MODES,
@@ -273,4 +278,198 @@ test("administración de canchas polifuncionales y reportes básicos", async () 
   assert.ok(report.occupancyByCourt.every((row) => row.availableSlots > 0));
   assert.ok(report.occupancyByCourt.every((row) => row.occupancyPct >= 0 && row.occupancyPct <= 100));
   assert.ok(report.bySport.some((row) => row.sportId === "futbol-7"));
+});
+
+test("disponibilidad y reserva: bloquean fechas u horarios del pasado respecto a nowIso", async () => {
+  const catalog = await loadSeed();
+  const nowIso = "2026-12-10T18:05:00-04:00";
+
+  assert.equal(isPastDateTime("2026-12-09", "20:00", nowIso), true);
+  assert.equal(isPastDateTime("2026-12-10", "08:00", nowIso), true);
+  assert.equal(isPastDateTime("2026-12-10", "18:00", nowIso), true);
+  assert.equal(isPastDateTime("2026-12-10", "19:00", nowIso), false);
+  assert.equal(isPastDateTime("2026-12-11", "08:00", nowIso), false);
+
+  const pastCheck = checkAvailability(
+    catalog,
+    {
+      courtId: "cancha-1",
+      sportId: "futbol-7",
+      date: "2026-12-10",
+      startTime: "08:00",
+      endTime: "09:00"
+    },
+    { nowIso }
+  );
+  assert.equal(pastCheck.available, false);
+  assert.ok(pastCheck.reasons.some((r) => r.includes("pasado")));
+
+  const rules = getApplicableUsageRules(catalog, { courtId: "cancha-1", sportId: "futbol-7" });
+  const rejectedPastBooking = createPunctualReservation(
+    catalog,
+    {
+      courtId: "cancha-1",
+      sportId: "futbol-7",
+      date: "2026-12-10",
+      startTime: "08:00",
+      endTime: "09:00",
+      customerName: "Cliente Tarde",
+      customerPhone: "71111111",
+      acceptedRules: true,
+      acceptedRuleIds: rules.map((r) => r.id)
+    },
+    nowIso
+  );
+  assert.equal(rejectedPastBooking.ok, false);
+  assert.ok(rejectedPastBooking.errors.some((e) => e.includes("pasado")));
+
+  // En la grilla de hoy a las 18:05, 08:00 queda marcado isPast y 19:00 queda disponible
+  const court1 = catalog.courts.find((c) => c.id === "cancha-1");
+  const todayGrid = buildAvailabilityGrid(catalog, court1, "2026-12-10", { nowIso });
+  assert.equal(todayGrid.find((s) => s.startTime === "08:00").isPast, true);
+  assert.equal(todayGrid.find((s) => s.startTime === "19:00").isPast, false);
+});
+
+test("anticipo requerido, retención, declaración de pago y límite por teléfono", async () => {
+  const catalog = await loadSeed();
+  const nowIso = "2026-12-10T10:00:00-04:00";
+  const rules = getApplicableUsageRules(catalog, { courtId: "cancha-1", sportId: "futbol-7" });
+
+  // Declarar pago QR sin referencia se rechaza
+  const missingRef = createPunctualReservation(
+    catalog,
+    {
+      courtId: "cancha-1",
+      sportId: "futbol-7",
+      date: "2026-12-10",
+      startTime: "18:00",
+      endTime: "19:00",
+      customerName: "Equipo Anticipo",
+      customerPhone: "74444444",
+      acceptedRules: true,
+      acceptedRuleIds: rules.map((r) => r.id),
+      paymentClaim: { declaredMethod: "QR", reference: "" }
+    },
+    nowIso
+  );
+  assert.equal(missingRef.ok, false);
+
+  // Crear pre-reserva 1 con declaración QR válida -> nace PENDING + UNPAID + holdExpiresAt (+30 min)
+  const res1 = createPunctualReservation(
+    catalog,
+    {
+      id: "res-hold-1",
+      courtId: "cancha-1",
+      sportId: "futbol-7",
+      date: "2026-12-10",
+      startTime: "18:00",
+      endTime: "19:00",
+      customerName: "Equipo Anticipo",
+      customerPhone: "74444444",
+      acceptedRules: true,
+      acceptedRuleIds: rules.map((r) => r.id),
+      paymentClaim: { declaredMethod: "QR", reference: "QR-9988" }
+    },
+    nowIso
+  );
+  assert.equal(res1.ok, true);
+  assert.equal(res1.reservation.status, RESERVATION_STATUS.PENDING);
+  assert.equal(res1.reservation.paymentStatus, PAYMENT_STATUS.UNPAID);
+  assert.equal(res1.reservation.holdExpiresAt, "2026-12-10T10:30:00-04:00");
+  assert.equal(res1.reservation.paymentClaim.reference, "QR-9988");
+
+  // Confirmar sin haber registrado anticipo debe bloquearse
+  const confirmBlocked = changeReservationStatus(
+    res1.catalog,
+    "res-hold-1",
+    RESERVATION_STATUS.CONFIRMED,
+    nowIso
+  );
+  assert.equal(confirmBlocked.ok, false);
+  assert.equal(confirmBlocked.requiresAdvance, true);
+
+  // Confirmar con excepción administrativa explícita sí permite y guarda nota
+  const confirmExc = changeReservationStatus(
+    res1.catalog,
+    "res-hold-1",
+    RESERVATION_STATUS.CONFIRMED,
+    nowIso,
+    { bypassAdvanceCheck: true, exceptionNote: "Cliente habitual autorizado" }
+  );
+  assert.equal(confirmExc.ok, true);
+  assert.equal(
+    confirmExc.catalog.reservations.find((r) => r.id === "res-hold-1").confirmationExceptionNote,
+    "Cliente habitual autorizado"
+  );
+
+  // Registrar pago manual que cubre el anticipo con confirmIfAdvanceCovered=true confirma en 1 paso
+  const paidConfirm = registerManualPayment(
+    res1.catalog,
+    {
+      reservationId: "res-hold-1",
+      amountMinor: 4200,
+      method: PAYMENT_METHOD.QR,
+      confirmIfAdvanceCovered: true
+    },
+    nowIso
+  );
+  assert.equal(paidConfirm.ok, true);
+  assert.equal(paidConfirm.autoConfirmed, true);
+  assert.equal(
+    paidConfirm.catalog.reservations.find((r) => r.id === "res-hold-1").status,
+    RESERVATION_STATUS.CONFIRMED
+  );
+
+  // Límite maxPendingPerPhone=2 bloquea la 3ra solicitud pendiente sin anticipo del mismo teléfono
+  const p1 = createPunctualReservation(
+    catalog,
+    {
+      id: "res-pend-1",
+      courtId: "cancha-1",
+      sportId: "futbol-7",
+      date: "2026-12-10",
+      startTime: "18:00",
+      endTime: "19:00",
+      customerName: "Usuario Spam",
+      customerPhone: "75555555",
+      acceptedRules: true,
+      acceptedRuleIds: rules.map((r) => r.id)
+    },
+    nowIso
+  );
+  const p2 = createPunctualReservation(
+    p1.catalog,
+    {
+      id: "res-pend-2",
+      courtId: "cancha-1",
+      sportId: "futbol-7",
+      date: "2026-12-10",
+      startTime: "19:00",
+      endTime: "20:00",
+      customerName: "Usuario Spam",
+      customerPhone: "75555555",
+      acceptedRules: true,
+      acceptedRuleIds: rules.map((r) => r.id)
+    },
+    nowIso
+  );
+  const p3 = createPunctualReservation(
+    p2.catalog,
+    {
+      id: "res-pend-3",
+      courtId: "cancha-1",
+      sportId: "futbol-7",
+      date: "2026-12-10",
+      startTime: "20:00",
+      endTime: "21:00",
+      customerName: "Usuario Spam",
+      customerPhone: "75555555",
+      acceptedRules: true,
+      acceptedRuleIds: rules.map((r) => r.id)
+    },
+    nowIso
+  );
+  assert.equal(p2.ok, true);
+  assert.equal(p3.ok, false);
+  assert.ok(p3.errors.some((e) => e.includes("pendiente")));
 });

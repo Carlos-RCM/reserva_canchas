@@ -20,6 +20,9 @@
 | DT-16 | Conflictos al crear turno fijo: rechazar por defecto o permitir marcar fechas ocupadas como `exceptions[]` (`skipConflictingDates`) | Adoptada en Fase 2 (`recurring-booking.js`) |
 | DT-17 | Política configurable de reprogramación por clima (`RECALCULATE_RATE` por defecto o `KEEP_ORIGINAL_PRICE`) con historial en `rescheduleHistory[]` | Adoptada en Fase 2 (`reservation.js`, `datos.json`) |
 | DT-18 | Pantalla inicial de selección de perfil (`Cliente`: `#disponibilidad`; `Administrador`: `#reservas`, `#admin`, `#reportes`) sin sesiones ni autenticación falsa hasta integrar backend | Adoptada en `feature/mejora_organizacion` (`landing-view.js`, `router.js`, `main.js`) |
+| DT-19 | Validación de anticipo mínimo antes de confirmar (`requireAdvanceToConfirm: true`), excepción auditada y confirmación en 1 paso al registrar pago manual | Adoptada (`reservation.js`, `payment.js`, `reservations-view.js`) |
+| DT-20 | Pre-reserva `Pendiente` diferenciada en grilla con retención configurable (`holdMinutes: 30` demo) y límite por teléfono (`maxPendingPerPhone: 2` demo) | Adoptada (`datos.json`, `reservation.js`, `availability-view.js`) |
+| DT-21 | Declaración manual de comprobante/referencia por parte del cliente (`paymentClaim`) sujeta a revisión humana del administrador (sin simular verificación bancaria) | Adoptada (`reservation.js`, `availability-view.js`, `reservations-view.js`) |
 
 ## Valores demo configurables usados en Fase 0
 - Anticipo demo: `30%` (`venue.advancePercentage: 30`), duración de bloque: `60` minutos, prioridad de tarifas: `PROMOTIONAL_FIRST`.

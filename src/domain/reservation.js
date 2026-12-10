@@ -7,8 +7,29 @@ import { derivePaymentStatus } from "./payment.js";
 import { calculateAdvanceRequiredMinor, getApplicableUsageRules, resolvePricingForInterval } from "./pricing.js";
 import { PAYMENT_STATUS, RESERVATION_STATUS } from "./schema.js";
 
+function computeHoldExpiresAt(nowIso, holdMinutes) {
+  if (!Number.isInteger(holdMinutes) || holdMinutes <= 0 || typeof nowIso !== "string") {
+    return null;
+  }
+  const ms = Date.parse(nowIso);
+  if (Number.isNaN(ms)) return null;
+  const targetUtcMs = ms + holdMinutes * 60 * 1000 - 4 * 60 * 60 * 1000;
+  const dt = new Date(targetUtcMs);
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  const hh = String(dt.getUTCHours()).padStart(2, "0");
+  const mi = String(dt.getUTCMinutes()).padStart(2, "0");
+  const ss = String(dt.getUTCSeconds()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}T${hh}:${mi}:${ss}-04:00`;
+}
+
+function normalizePhone(phone) {
+  return String(phone || "").replace(/\s+/g, "");
+}
+
 /**
- * Crea una reserva puntual revalidando disponibilidad, normas obligatorias y tarifas.
+ * Crea una reserva puntual revalidando disponibilidad, normas obligatorias, límite pendiente y tarifas.
  */
 export function createPunctualReservation(catalog, input, nowIso) {
   const errors = [];
@@ -18,13 +39,39 @@ export function createPunctualReservation(catalog, input, nowIso) {
   if (!customerName) errors.push("El nombre o referencia del cliente es obligatorio.");
   if (!customerPhone) errors.push("El teléfono de contacto es obligatorio.");
 
-  const availability = checkAvailability(catalog, {
-    courtId: input.courtId,
-    sportId: input.sportId,
-    date: input.date,
-    startTime: input.startTime,
-    endTime: input.endTime
-  });
+  const maxPendingPerPhone = catalog.venue?.maxPendingPerPhone ?? 0;
+  if (maxPendingPerPhone > 0 && customerPhone) {
+    const normPhone = normalizePhone(customerPhone);
+    const activePendingCount = (catalog.reservations || []).filter(
+      (r) =>
+        r.status === RESERVATION_STATUS.PENDING &&
+        r.paidMinor < r.advanceRequiredMinor &&
+        normalizePhone(r.customer?.phone) === normPhone
+    ).length;
+    if (activePendingCount >= maxPendingPerPhone) {
+      errors.push(
+        `Ya existen ${activePendingCount} solicitud(es) pendiente(s) de anticipo con el teléfono ${customerPhone}. Regulariza o cancela una antes de crear otra.`
+      );
+    }
+  }
+
+  const declaredMethod = String(input.paymentClaim?.declaredMethod || "NONE");
+  const declaredReference = String(input.paymentClaim?.reference || "").trim();
+  if ((declaredMethod === "QR" || declaredMethod === "TRANSFER") && !declaredReference) {
+    errors.push("Si declaras haber abonado por QR o transferencia, ingresa el número de comprobante o referencia.");
+  }
+
+  const availability = checkAvailability(
+    catalog,
+    {
+      courtId: input.courtId,
+      sportId: input.sportId,
+      date: input.date,
+      startTime: input.startTime,
+      endTime: input.endTime
+    },
+    { nowIso }
+  );
   if (!availability.available) {
     errors.push(...availability.reasons);
   }
@@ -68,10 +115,16 @@ export function createPunctualReservation(catalog, input, nowIso) {
     catalog.venue?.advancePercentage ?? 0
   );
 
-  const initialStatus =
-    input.initialStatus === RESERVATION_STATUS.CONFIRMED
-      ? RESERVATION_STATUS.CONFIRMED
-      : RESERVATION_STATUS.PENDING;
+  const holdExpiresAt = computeHoldExpiresAt(nowIso, catalog.venue?.holdMinutes ?? 0);
+
+  const paymentClaim =
+    declaredMethod !== "NONE"
+      ? {
+          declaredMethod,
+          reference: declaredReference,
+          declaredAt: nowIso
+        }
+      : null;
 
   const reservation = {
     id: input.id || `res-${Date.now()}`,
@@ -84,11 +137,13 @@ export function createPunctualReservation(catalog, input, nowIso) {
       name: customerName,
       phone: customerPhone
     },
-    status: initialStatus,
+    status: RESERVATION_STATUS.PENDING,
     totalMinor: pricing.totalMinor,
     advanceRequiredMinor,
     paidMinor: 0,
     paymentStatus: PAYMENT_STATUS.UNPAID,
+    holdExpiresAt,
+    paymentClaim,
     acceptedRuleIds: applicableRules.map((r) => r.id),
     acceptedAt: nowIso,
     notes: String(input.notes || "").trim(),
@@ -109,9 +164,9 @@ export function createPunctualReservation(catalog, input, nowIso) {
 }
 
 /**
- * Cambia el estado operativo de una reserva conservando siempre su historial.
+ * Cambia el estado operativo de una reserva validando el anticipo requerido antes de confirmar.
  */
-export function changeReservationStatus(catalog, reservationId, nextStatus, nowIso) {
+export function changeReservationStatus(catalog, reservationId, nextStatus, nowIso, options = {}) {
   if (!Object.values(RESERVATION_STATUS).includes(nextStatus)) {
     return { ok: false, errors: ["Estado de reserva no válido."], catalog };
   }
@@ -120,8 +175,41 @@ export function changeReservationStatus(catalog, reservationId, nextStatus, nowI
     return { ok: false, errors: ["Reserva no encontrada."], catalog };
   }
 
+  const requireAdvance = catalog.venue?.requireAdvanceToConfirm ?? true;
+  if (
+    nextStatus === RESERVATION_STATUS.CONFIRMED &&
+    requireAdvance &&
+    existing.advanceRequiredMinor > 0 &&
+    existing.paidMinor < existing.advanceRequiredMinor
+  ) {
+    const exceptionNote = String(options.exceptionNote || "").trim();
+    if (!options.bypassAdvanceCheck || !exceptionNote) {
+      const symbol = catalog.venue?.currencySymbol || "Bs";
+      const reqStr = (existing.advanceRequiredMinor / 100).toFixed(2);
+      const paidStr = (existing.paidMinor / 100).toFixed(2);
+      return {
+        ok: false,
+        requiresAdvance: true,
+        errors: [
+          `Falta cubrir el anticipo mínimo (${symbol} ${reqStr}, pagado ${symbol} ${paidStr}). Registra el pago manual o usa confirmación excepcional con motivo.`
+        ],
+        catalog
+      };
+    }
+  }
+
+  const exceptionNote = String(options.exceptionNote || "").trim();
   const nextReservations = catalog.reservations.map((r) =>
-    r.id === reservationId ? { ...r, status: nextStatus, updatedAt: nowIso } : r
+    r.id === reservationId
+      ? {
+          ...r,
+          status: nextStatus,
+          ...(nextStatus === RESERVATION_STATUS.CONFIRMED && options.bypassAdvanceCheck && exceptionNote
+            ? { confirmationExceptionNote: exceptionNote }
+            : {}),
+          updatedAt: nowIso
+        }
+      : r
   );
 
   return {
@@ -163,14 +251,18 @@ export function rescheduleReservation(catalog, reservationId, target, nowIso) {
     errors.push("Indica el motivo de la reprogramación (ej. granizo, lluvia, cambio solicitado).");
   }
 
-  const availability = checkAvailability(catalog, {
-    courtId: nextCourtId,
-    sportId: nextSportId,
-    date: nextDate,
-    startTime: nextStart,
-    endTime: nextEnd,
-    excludeReservationId: reservationId
-  });
+  const availability = checkAvailability(
+    catalog,
+    {
+      courtId: nextCourtId,
+      sportId: nextSportId,
+      date: nextDate,
+      startTime: nextStart,
+      endTime: nextEnd,
+      excludeReservationId: reservationId
+    },
+    { nowIso }
+  );
   if (!availability.available) {
     errors.push(...availability.reasons);
   }

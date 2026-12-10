@@ -57,5 +57,11 @@ Crear módulos cuando se implementen, no carpetas vacías sin propósito.
 ## Fechas/dinero
 Fecha ISO `YYYY-MM-DD`, hora `HH:mm`, zona `America/La_Paz`, moneda BOB/Bs. Usar enteros en centavos o estrategia decimal consistente.
 
-## Seguridad
-Datos ficticios. No guardar credenciales ni datos bancarios. QR/transferencia se registran manualmente, no se verifican. Modo admin local no equivale a autenticación.
+## Seguridad y Evolución a Backend
+Datos ficticios. No guardar credenciales ni datos bancarios. QR/transferencia se registran manualmente (y cualquier referencia declarada por el cliente pasa por revisión humana antes de confirmar), no se verifican automáticamente. Modo admin local y selector inicial de perfil no equivalen a autenticación.
+
+### Mejoras diferidas a Backend futuro
+- Sesiones reales y control de acceso por roles en servidor.
+- Generación de QR dinámico y confirmación automática por webhook bancario real.
+- Tareas programadas (TTL/Cron) para expirar y liberar solicitudes `Pendiente` vencidas.
+- Exclusión mutua transaccional en base de datos centralizada para concurrencia multiusuario.

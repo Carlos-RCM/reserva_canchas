@@ -6,6 +6,7 @@ import { calculateBalanceMinor } from "../../domain/payment.js";
 import { PAYMENT_METHOD, PAYMENT_STATUS, RESERVATION_STATUS } from "../../domain/schema.js";
 import {
   formatCurrencyBob,
+  getNowIsoInLaPaz,
   getTodayIsoInLaPaz,
   parseBobToMinor
 } from "../../infrastructure/clock.js";
@@ -68,6 +69,7 @@ function getPaymentBadgeClass(paymentStatus) {
 
 function openManualPaymentModal({ store, modal, reservation, symbol, onPaid }) {
   const balanceMinor = calculateBalanceMinor(reservation);
+  const missingAdvanceMinor = Math.max(0, reservation.advanceRequiredMinor - reservation.paidMinor);
 
   modal.open({
     title: `Registrar pago manual · ${reservation.id}`,
@@ -81,6 +83,20 @@ function openManualPaymentModal({ store, modal, reservation, symbol, onPaid }) {
         ])
       );
 
+      if (reservation.paymentClaim && reservation.paymentClaim.declaredMethod !== "NONE") {
+        const methodText =
+          reservation.paymentClaim.declaredMethod === "QR"
+            ? "QR"
+            : reservation.paymentClaim.declaredMethod === "TRANSFER"
+              ? "Transferencia"
+              : "Efectivo en recepción";
+        body.appendChild(
+          createMessageBanner("warn", "Declaración del cliente para verificar:", [
+            `${methodText}${reservation.paymentClaim.reference ? ` · Comprobante/Ref: ${reservation.paymentClaim.reference}` : ""}`
+          ])
+        );
+      }
+
       const form = el("form", "modal-block");
       form.id = "manual-payment-form";
       const grid = el("div", "form-grid");
@@ -90,7 +106,9 @@ function openManualPaymentModal({ store, modal, reservation, symbol, onPaid }) {
       amountInput.step = "0.01";
       amountInput.min = "0.01";
       amountInput.required = true;
-      amountInput.value = (balanceMinor / 100).toFixed(2);
+      amountInput.value = (
+        (missingAdvanceMinor > 0 ? missingAdvanceMinor : balanceMinor) / 100
+      ).toFixed(2);
 
       const methodSelect = el("select", "field-control");
       for (const m of Object.values(PAYMENT_METHOD)) {
@@ -98,15 +116,39 @@ function openManualPaymentModal({ store, modal, reservation, symbol, onPaid }) {
         opt.value = m;
         methodSelect.appendChild(opt);
       }
+      if (reservation.paymentClaim?.declaredMethod === "QR") methodSelect.value = PAYMENT_METHOD.QR;
+      if (reservation.paymentClaim?.declaredMethod === "TRANSFER") {
+        methodSelect.value = PAYMENT_METHOD.TRANSFER;
+      }
 
       const noteInput = el("input", "field-control");
       noteInput.type = "text";
       noteInput.placeholder = "Ej. Nro. comprobante manual o caja";
+      if (reservation.paymentClaim?.reference) {
+        noteInput.value = `Ref. cliente: ${reservation.paymentClaim.reference}`;
+      }
 
       grid.appendChild(createFieldGroup(`Monto (${symbol})`, "modal-pay-amt", amountInput));
       grid.appendChild(createFieldGroup("Método de pago", "modal-pay-method", methodSelect));
       grid.appendChild(createFieldGroup("Observación", "modal-pay-note", noteInput));
       form.appendChild(grid);
+
+      let confirmCheck = null;
+      if (reservation.status === RESERVATION_STATUS.PENDING) {
+        const confirmLabel = el("label", "checkbox-item rules-accept-box");
+        confirmCheck = document.createElement("input");
+        confirmCheck.type = "checkbox";
+        confirmCheck.checked = true;
+        confirmLabel.appendChild(confirmCheck);
+        confirmLabel.appendChild(
+          el(
+            "span",
+            "",
+            `Confirmar reserva automáticamente al guardar si cubre el anticipo requerido (${formatCurrencyBob(reservation.advanceRequiredMinor, symbol)}).`
+          )
+        );
+        form.appendChild(confirmLabel);
+      }
 
       const cancelBtn = el("button", "btn", "Cancelar");
       cancelBtn.type = "button";
@@ -132,17 +174,85 @@ function openManualPaymentModal({ store, modal, reservation, symbol, onPaid }) {
           reservationId: reservation.id,
           amountMinor,
           method: methodSelect.value,
-          note: noteInput.value
+          note: noteInput.value,
+          confirmIfAdvanceCovered: Boolean(confirmCheck?.checked)
         });
         if (!out.ok) {
           errorBox.replaceChildren(createMessageBanner("error", "Error en pago:", out.errors));
           return;
         }
         close();
-        onPaid(amountMinor);
+        onPaid(amountMinor, Boolean(out.autoConfirmed));
       });
 
       body.appendChild(form);
+    }
+  });
+}
+
+function openConfirmAdvanceBlockedModal({
+  store,
+  modal,
+  reservation,
+  symbol,
+  errors,
+  onPayRequested,
+  onExceptionConfirmed
+}) {
+  modal.open({
+    title: `Anticipo requerido · ${reservation.id}`,
+    subtitle: "Validación previa a la confirmación de reserva",
+    renderContent(body, { close, setFooter }) {
+      const errBox = el("div", "");
+      errBox.appendChild(createMessageBanner("warn", "No se confirmó automáticamente:", errors));
+      body.appendChild(errBox);
+
+      const form = el("form", "modal-block");
+      form.id = "exception-confirm-form";
+      form.appendChild(el("h3", "modal-block__title", "Confirmación excepcional (opcional)"));
+      form.appendChild(
+        el(
+          "p",
+          "slot-detail",
+          "Si el cliente es habitual y pagará al llegar, registra un motivo para auditar la excepción o usa el botón Registrar pago manual."
+        )
+      );
+      const excInput = el("input", "field-control");
+      excInput.type = "text";
+      excInput.required = true;
+      excInput.placeholder = "Ej. Cliente habitual autorizado por administración";
+      form.appendChild(createFieldGroup("Motivo de excepción", "modal-exc-note", excInput));
+      body.appendChild(form);
+
+      const closeBtn = el("button", "btn", "Cerrar");
+      closeBtn.type = "button";
+      closeBtn.addEventListener("click", close);
+
+      const payBtn = el("button", "btn btn--primary", "Registrar pago manual");
+      payBtn.type = "button";
+      payBtn.addEventListener("click", () => {
+        close();
+        onPayRequested();
+      });
+
+      const excBtn = el("button", "btn", "Confirmar con excepción");
+      excBtn.type = "submit";
+      excBtn.setAttribute("form", "exception-confirm-form");
+      setFooter([closeBtn, excBtn, payBtn]);
+
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const out = store.setReservationStatus(reservation.id, RESERVATION_STATUS.CONFIRMED, {
+          bypassAdvanceCheck: true,
+          exceptionNote: excInput.value
+        });
+        if (!out.ok) {
+          errBox.replaceChildren(createMessageBanner("error", "Error:", out.errors));
+          return;
+        }
+        close();
+        onExceptionConfirmed();
+      });
     }
   });
 }
@@ -192,6 +302,7 @@ function openRescheduleModal({ store, modal, reservation, symbol, onRescheduled 
       const rDate = el("input", "field-control");
       rDate.type = "date";
       rDate.required = true;
+      rDate.min = getTodayIsoInLaPaz();
       rDate.value = reservation.date;
 
       const rStart = el("input", "field-control");
@@ -790,6 +901,27 @@ export function renderReservationsView(container, store, context) {
           RESERVATION_STATUS_LABELS[res.status] || res.status
         )
       );
+      if (res.status === RESERVATION_STATUS.PENDING && res.holdExpiresAt) {
+        const expired = getNowIsoInLaPaz() > res.holdExpiresAt;
+        const holdInfo = el(
+          "div",
+          "slot-detail num-tabular",
+          expired
+            ? "Retención vencida (sin anticipo)"
+            : `Retención hasta ${res.holdExpiresAt.slice(11, 16)}`
+        );
+        if (expired) holdInfo.style.color = "var(--color-blocked-text)";
+        statusTd.appendChild(holdInfo);
+      }
+      if (res.paymentClaim && res.paymentClaim.declaredMethod !== "NONE") {
+        const claimTxt =
+          res.paymentClaim.declaredMethod === "QR"
+            ? `Declara QR (${res.paymentClaim.reference || "-"})`
+            : res.paymentClaim.declaredMethod === "TRANSFER"
+              ? `Declara Transf. (${res.paymentClaim.reference || "-"})`
+              : "Pago en recepción";
+        statusTd.appendChild(el("div", "slot-detail", claimTxt));
+      }
       if ((res.rescheduleHistory || []).length > 0) {
         statusTd.appendChild(el("div", "slot-detail", `Reprogramada (${res.rescheduleHistory.length})`));
       }
@@ -831,6 +963,38 @@ export function renderReservationsView(container, store, context) {
             variantClass: "btn--primary",
             onClick: () => {
               const out = store.setReservationStatus(res.id, RESERVATION_STATUS.CONFIRMED);
+              if (!out.ok && out.requiresAdvance) {
+                openConfirmAdvanceBlockedModal({
+                  store,
+                  modal,
+                  reservation: res,
+                  symbol,
+                  errors: out.errors,
+                  onPayRequested: () => {
+                    openManualPaymentModal({
+                      store,
+                      modal,
+                      reservation: res,
+                      symbol,
+                      onPaid(amountMinor, autoConfirmed) {
+                        uiState.resFeedback = {
+                          type: "success",
+                          title: autoConfirmed ? "Pago registrado y reserva confirmada:" : "Pago registrado:",
+                          messages: [`${formatCurrencyBob(amountMinor, symbol)} registrado en ${res.id}.`]
+                        };
+                      }
+                    });
+                  },
+                  onExceptionConfirmed: () => {
+                    uiState.resFeedback = {
+                      type: "warn",
+                      title: "Reserva confirmada por excepción:",
+                      messages: [`${res.id} confirmada sin anticipo previo (registrado en auditoría).`]
+                    };
+                  }
+                });
+                return;
+              }
               uiState.resFeedback = out.ok
                 ? { type: "success", title: "Reserva confirmada:", messages: [res.id] }
                 : { type: "error", title: "Error:", messages: out.errors };
@@ -938,10 +1102,12 @@ export function renderReservationsView(container, store, context) {
                 modal,
                 reservation: res,
                 symbol,
-                onPaid(amountMinor) {
+                onPaid(amountMinor, autoConfirmed) {
                   uiState.resFeedback = {
                     type: "success",
-                    title: "Pago registrado:",
+                    title: autoConfirmed
+                      ? "Pago registrado y reserva confirmada:"
+                      : "Pago registrado:",
                     messages: [`${formatCurrencyBob(amountMinor, symbol)} registrado en ${res.id}.`]
                   };
                 }

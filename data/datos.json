@@ -16,7 +16,10 @@
       "end": "23:00"
     },
     "promotionPriority": "PROMOTIONAL_FIRST",
-    "weatherReschedulePolicy": "RECALCULATE_RATE"
+    "weatherReschedulePolicy": "RECALCULATE_RATE",
+    "requireAdvanceToConfirm": true,
+    "holdMinutes": 30,
+    "maxPendingPerPhone": 2
   },
   "sports": [
     {

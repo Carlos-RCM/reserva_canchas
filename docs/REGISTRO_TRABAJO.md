@@ -9,7 +9,7 @@ Completar después de cada PR integrado con datos reales.
 | 2026-12-09 | Carlos-RCM | — (por fase) | Merge `0182fc2` (`feature/cr-fase1-mvp`) | `1474780` | Fase 1: MVP disponibilidad, reservas, pagos, modales, admin visual, localStorage, backup y reportes | `npm test` (16/16) |
 | 2026-12-09 | Carlos-RCM | — (por fase) | Merge `b3f6105` (`feature/cr-fase2-turnos-bloqueos`) | `9b6119c` | Fase 2: turnos fijos completos, excepciones, impacto climático, reprogramación, calendario semanal e historial | `npm test` (20/20) |
 | 2026-12-09 | Carlos-RCM | — (mejoras UI) | Merge `c01eaf8` (`diseño-visual-reservas`) | `1d17fa6`, `d31809d` | Rediseño visual deportivo, sistema CSS, modales por bloques, barra compacta, finanzas tabulares, botones verticales en reservas y galería | `npm test` (23/23) |
-| 2026-12-10 | Carlos-RCM | — (organización) | Pendiente (`feature/mejora_organizacion`) | Pendiente de commit | Pantalla inicial de selección de perfil (`Cliente` / `Administrador`) y separación de rutas sin sesiones | `npm test` (25/25) |
+| 2026-12-10 | Carlos-RCM | — (organización) | Pendiente (`feature/mejora_organizacion`) | Pendiente de commit | Pantalla `Cliente`/`Administrador`, bloqueo de horarios pasados, modal de normas y validación de anticipo/retención | `npm test` (27/27) |
 | Pendiente | Integrante B | — | — | — | Pendiente de revisión y Fase 3 | — |
 
 Contador real verificado en `git log`:

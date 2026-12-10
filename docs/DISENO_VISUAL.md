@@ -15,7 +15,8 @@ Documentación del sistema visual deportivo-moderno implementado sobre la rama `
 - **Modal Popup (`src/presentation/components/modal.js`):** Cabecera fija, cuerpo desplazable en pantallas pequeñas y pie fijo (`.app-modal__footer`) mediante `setFooter(...)`.
 - **Disponibilidad y Modal de Reserva (`availability-view.js`):**
   - Barra unificada de controles (`.toolbar`) y leyenda compacta (`.legend-bar`).
-  - Celdas `Libre` con tarifa referencial en `Bs`, borde de acento lateral y estado `:hover` elevado; celdas `Reservado`, `Bloqueado`, `Fijo` y `Fuera de horario` diferenciadas semánticamente.
+  - Galería superior interactiva (`.court-gallery__card--interactive`): al hacer clic sobre la fotografía/título de una cancha se abre un Modal Popup con su información general, tarifas activas, normas de uso aplicables y acceso directo a reserva (eliminando las tarjetas repetidas del pie de página).
+  - Celdas `Libre` con tarifa referencial en `Bs`, borde de acento lateral y estado `:hover` elevado; franjas anteriores a la hora actual marcadas como `Horario pasado` (no reservables); celdas `Reservado`, `Bloqueado`, `Fijo` y `Fuera de horario` diferenciadas semánticamente.
   - Modal de reserva organizado en 4 bloques (`.modal-block`): cancha/horario, disponibilidad y tarifa (con alerta SVG en conflictos), normas aplicables con aceptación explícita y datos del solicitante.
 - **Reservas, Historial y Pagos (`reservations-view.js`):**
   - Columna **Finanzas** con badge semántico de pago y cifras tabulares alineadas (`Total`, `Pagado`, `Saldo`).

@@ -5,7 +5,7 @@
 import { createCatalogStore } from "./application/catalog-store.js";
 import { loadInitialCatalog } from "./application/load-initial-catalog.js";
 import { validateCatalogSnapshot } from "./domain/schema.js";
-import { getNowIsoInLaPaz } from "./infrastructure/clock.js";
+import { getNowIsoInLaPaz, getTodayIsoInLaPaz } from "./infrastructure/clock.js";
 import { fetchSeedJson } from "./infrastructure/seed-loader.js";
 import { createLocalStorageRepository } from "./infrastructure/storage-repository.js";
 import { createModalManager } from "./presentation/components/modal.js";
@@ -113,7 +113,7 @@ async function bootstrap() {
   });
 
   const uiState = {
-    gridDate: seedResult.catalog.reservations?.[0]?.date || "",
+    gridDate: getTodayIsoInLaPaz(),
     gridCourtFilter: "ALL",
     filterCourt: "ALL",
     filterStatus: "ALL",

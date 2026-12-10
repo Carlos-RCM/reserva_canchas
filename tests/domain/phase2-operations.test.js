@@ -172,6 +172,24 @@ test("bloqueo climático detecta impacto y reprogramación respeta política e h
   assert.equal(reschedRecalc.ok, true);
   const movedRecalc = reschedRecalc.catalog.reservations.find((r) => r.id === "res-demo-001");
   assert.equal(movedRecalc.totalMinor, 10000);
+
+  // Reprogramar a un horario en el pasado (hoy 2026-12-10 18:05 -> 08:00) debe rechazarse
+  const reschedPast = rescheduleReservation(
+    catalog,
+    "res-demo-001",
+    {
+      courtId: "cancha-1",
+      sportId: "futbol-7",
+      date: "2026-12-10",
+      startTime: "08:00",
+      endTime: "09:00",
+      reason: "Intento en horario pasado",
+      isWeatherContingency: false
+    },
+    "2026-12-10T18:05:00-04:00"
+  );
+  assert.equal(reschedPast.ok, false);
+  assert.ok(reschedPast.errors.some((e) => e.includes("pasado")));
 });
 
 test("calendario semanal de 7 días y filtros ampliados funcionan correctamente", async () => {
