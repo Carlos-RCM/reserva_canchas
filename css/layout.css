@@ -162,6 +162,15 @@
 }
 
 @media (max-width: 820px) {
+  .container {
+    padding-inline: var(--space-3);
+  }
+
+  .header-inner,
+  .toolbar {
+    align-items: stretch;
+  }
+
   .nav-toggle {
     display: inline-flex;
     align-items: center;

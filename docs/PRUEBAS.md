@@ -27,9 +27,16 @@
 - Responsive móvil/tablet/escritorio.
 - Mensajes claros de error, éxito y ausencia de disponibilidad.
 
+## Auditoría manual de Fase 3
+- Escritorio: 1440 × 900 px, sin desbordamiento horizontal en la página.
+- Móvil: 390 × 844 px, sin desbordamiento horizontal de la página; los contenidos de tablas pueden desplazarse dentro de `table-scroll`.
+- Navegación móvil: el menú abre/cierra y actualiza `aria-expanded` y `aria-label`.
+- Teclado: el primer elemento enfocable es el enlace "Saltar al contenido principal".
+- Reportes: ruta `#/reportes` carga el título, KPIs, tablas y controles sin errores visuales ni JavaScript detectables.
+
 No presentar pruebas en una sola pestaña como garantía de concurrencia entre dispositivos.
 
-## Estado actual (Fase 2)
+## Estado actual (Fase 3)
 Ejecutables vía `npm test` (`node --test tests/**/*.test.js`, 21 pruebas automatizadas):
 - `tests/domain/schema.test.js`: validación de fechas/horas, aceptación de `data/datos.json`, rechazo de IDs duplicados, referencias rotas, canchas polifuncionales sin modalidades, horarios invertidos, montos inválidos y proyección de los 4 estados (`Libre`, `Reservado`, `Bloqueado`, `Fijo`) en `buildCourtSeedTimeline`.
 - `tests/domain/phase1-business.test.js`: intervalos semiabiertos `[inicio, fin)`, reservas consecutivas válidas vs. cruces parciales/totales, canchas distintas simultáneas, bloqueos, turnos fijos y excepciones, cancha inactiva y fuera de horario, prioridad promocional y franjas mixtas, aceptación obligatoria de normas, pagos parciales/totales sin exceder saldo, cancelación liberando horario con historial, administración de canchas y reportes básicos.
