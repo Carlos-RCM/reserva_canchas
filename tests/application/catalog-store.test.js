@@ -111,8 +111,66 @@ test("backup JSON rechaza archivo corrupto o con solapamientos sin perder estado
   assert.equal(conflictPreview.ok, false);
   assert.ok(conflictPreview.errors.some((e) => e.includes("Conflicto")));
 
+  // Versión incompatible rechazada
+  const wrongVersion = JSON.parse(validJson);
+  wrongVersion.schemaVersion = "0.9.0";
+  const versionPreview = store.previewImportJson(JSON.stringify(wrongVersion));
+  assert.equal(versionPreview.ok, false);
+  assert.ok(versionPreview.errors.some((e) => e.includes("schemaVersion")));
+
   // El catálogo vigente permanece intacto
   assert.equal(store.getState().catalog.reservations.length, 3);
+});
+
+test("importación rechaza excepciones recurrentes fuera de vigencia o día", async () => {
+  const seed = await loadSeed();
+  const storage = createMemoryStorage();
+  const repo = createLocalStorageRepository({
+    storage,
+    fallbackCatalog: seed,
+    validateSnapshot: validateCatalogSnapshot
+  });
+  const store = createCatalogStore({ repository: repo, clock: { nowIso: () => "2026-12-09T10:00:00-04:00" } });
+  const candidate = structuredClone(store.getState().catalog);
+  candidate.recurringBookings[0].exceptions = ["2026-12-09"];
+
+  const preview = store.previewImportJson(JSON.stringify(candidate));
+  assert.equal(preview.ok, false);
+  assert.ok(preview.errors.some((e) => e.includes("excepción") || e.includes("excepciones")));
+});
+
+test("importación rechaza recurrencias solapadas y pagos inconsistentes", async () => {
+  const seed = await loadSeed();
+  const storage = createMemoryStorage();
+  const repo = createLocalStorageRepository({
+    storage,
+    fallbackCatalog: seed,
+    validateSnapshot: validateCatalogSnapshot
+  });
+  const store = createCatalogStore({ repository: repo, clock: { nowIso: () => "2026-12-09T10:00:00-04:00" } });
+
+  const overlapping = structuredClone(store.getState().catalog);
+  overlapping.recurringBookings.push({
+    ...structuredClone(overlapping.recurringBookings[0]),
+    id: "fijo-conflicto",
+    customer: { name: "Otro turno", phone: "70000000" }
+  });
+  const recurringPreview = store.previewImportJson(JSON.stringify(overlapping));
+  assert.equal(recurringPreview.ok, false);
+  assert.ok(recurringPreview.errors.some((e) => e.includes("turnos fijos") || e.includes("turno fijo") || e.includes("RECURRING")));
+
+  const inconsistentPayments = structuredClone(store.getState().catalog);
+  inconsistentPayments.payments.push({
+    id: "pago-inconsistente",
+    reservationId: "res-demo-002",
+    amountMinor: 1000,
+    method: "CASH",
+    registeredAt: "2026-12-09T10:00:00-04:00",
+    note: "Prueba de integridad"
+  });
+  const paymentPreview = store.previewImportJson(JSON.stringify(inconsistentPayments));
+  assert.equal(paymentPreview.ok, false);
+  assert.ok(paymentPreview.errors.some((e) => e.includes("pagado") || e.includes("pagos")));
 });
 
 test("exportación CSV genera un archivo UTF-8 con filtros y métricas", async () => {
