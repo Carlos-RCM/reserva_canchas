@@ -21,6 +21,45 @@ import {
 
 const WEEKDAY_NAMES = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const ACTION_ICONS = {
+  confirm: ["M20 6 9 17l-5-5"],
+  complete: ["M22 11.08V12a10 10 0 1 1-5.93-9.14", "M22 4 12 14.01l-3-3"],
+  noShow: ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M12 8v4", "M12 16h.01"],
+  reschedule: ["M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5", "M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16", "M16 16h5v5"],
+  cancel: ["M18 6 6 18", "M6 6l12 12"],
+  pay: ["M12 1v22", "M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"],
+  receipt: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M16 13H8", "M16 17H8"],
+  history: ["M12 8v4l3 3", "M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"],
+  pause: ["M10 4H6v16h4z", "M18 4h-4v16h4z"],
+  play: ["M5 3l14 9-14 9V3z"],
+  calendar: ["M3 4h18v18H3z", "M16 2v4", "M8 2v4", "M3 10h18"]
+};
+
+function createActionButton({ label, iconPaths, variantClass = "", onClick }) {
+  const btn = el("button", `btn btn--sm btn--action ${variantClass}`.trim());
+  btn.type = "button";
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("fill", "none");
+  svg.setAttribute("stroke", "currentColor");
+  svg.setAttribute("stroke-width", "2");
+  svg.setAttribute("stroke-linecap", "round");
+  svg.setAttribute("stroke-linejoin", "round");
+  svg.setAttribute("class", "btn__icon");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of iconPaths || []) {
+    const p = document.createElementNS(SVG_NS, "path");
+    p.setAttribute("d", d);
+    svg.appendChild(p);
+  }
+  btn.appendChild(svg);
+  btn.appendChild(el("span", "", label));
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
 function getPaymentBadgeClass(paymentStatus) {
   if (paymentStatus === PAYMENT_STATUS.PAID) return "badge--paid";
   if (paymentStatus === PAYMENT_STATUS.ADVANCE_PARTIAL) return "badge--partial";
@@ -720,7 +759,14 @@ export function renderReservationsView(container, store, context) {
     const tbody = document.createElement("tbody");
     for (const res of rows) {
       const tr = document.createElement("tr");
-      tr.appendChild(el("td", "cell-nowrap", `${res.id}\n${res.date} · ${res.startTime}–${res.endTime}`));
+
+      const codeTd = document.createElement("td");
+      const codeStack = el("div", "cell-meta-stack");
+      codeStack.appendChild(el("span", "cell-code", res.id));
+      codeStack.appendChild(el("span", "num-tabular cell-nowrap", `${res.date} · ${res.startTime}–${res.endTime}`));
+      codeTd.appendChild(codeStack);
+      tr.appendChild(codeTd);
+
       tr.appendChild(
         el(
           "td",
@@ -728,7 +774,13 @@ export function renderReservationsView(container, store, context) {
           `${findEntityName(catalog.courts, res.courtId)} (${findEntityName(catalog.sports, res.sportId)})`
         )
       );
-      tr.appendChild(el("td", "", `${res.customer.name}\nTel: ${res.customer.phone}`));
+
+      const clientTd = document.createElement("td");
+      const clientStack = el("div", "cell-meta-stack");
+      clientStack.appendChild(el("span", "", res.customer.name));
+      clientStack.appendChild(el("span", "slot-detail num-tabular", `Tel: ${res.customer.phone}`));
+      clientTd.appendChild(clientStack);
+      tr.appendChild(clientTd);
 
       const statusTd = document.createElement("td");
       statusTd.appendChild(
@@ -768,132 +820,159 @@ export function renderReservationsView(container, store, context) {
       payTd.appendChild(finCell);
       tr.appendChild(payTd);
 
-      const stateActionsTd = el("td", "cell-nowrap");
-      const stateActionsRow = el("div", "actions-inline");
+      const stateActionsTd = document.createElement("td");
+      const stateActionsStack = el("div", "actions-stack");
 
       if (res.status === RESERVATION_STATUS.PENDING) {
-        const confirmBtn = el("button", "btn btn--sm btn--primary", "Confirmar");
-        confirmBtn.type = "button";
-        confirmBtn.addEventListener("click", () => {
-          const out = store.setReservationStatus(res.id, RESERVATION_STATUS.CONFIRMED);
-          uiState.resFeedback = out.ok
-            ? { type: "success", title: "Reserva confirmada:", messages: [res.id] }
-            : { type: "error", title: "Error:", messages: out.errors };
-          renderReservationsView(container, store, context);
-        });
-        stateActionsRow.appendChild(confirmBtn);
+        stateActionsStack.appendChild(
+          createActionButton({
+            label: "Confirmar",
+            iconPaths: ACTION_ICONS.confirm,
+            variantClass: "btn--primary",
+            onClick: () => {
+              const out = store.setReservationStatus(res.id, RESERVATION_STATUS.CONFIRMED);
+              uiState.resFeedback = out.ok
+                ? { type: "success", title: "Reserva confirmada:", messages: [res.id] }
+                : { type: "error", title: "Error:", messages: out.errors };
+              renderReservationsView(container, store, context);
+            }
+          })
+        );
       }
 
       if (res.status === RESERVATION_STATUS.CONFIRMED) {
-        const completeBtn = el("button", "btn btn--sm", "Completar");
-        completeBtn.type = "button";
-        completeBtn.addEventListener("click", () => {
-          const out = store.setReservationStatus(res.id, RESERVATION_STATUS.COMPLETED);
-          uiState.resFeedback = out.ok
-            ? { type: "success", title: "Reserva completada:", messages: [res.id] }
-            : { type: "error", title: "Error:", messages: out.errors };
-          renderReservationsView(container, store, context);
-        });
-        stateActionsRow.appendChild(completeBtn);
+        stateActionsStack.appendChild(
+          createActionButton({
+            label: "Completar",
+            iconPaths: ACTION_ICONS.complete,
+            onClick: () => {
+              const out = store.setReservationStatus(res.id, RESERVATION_STATUS.COMPLETED);
+              uiState.resFeedback = out.ok
+                ? { type: "success", title: "Reserva completada:", messages: [res.id] }
+                : { type: "error", title: "Error:", messages: out.errors };
+              renderReservationsView(container, store, context);
+            }
+          })
+        );
 
-        const noShowBtn = el("button", "btn btn--sm", "No show");
-        noShowBtn.type = "button";
-        noShowBtn.addEventListener("click", () => {
-          if (!window.confirm(`¿Marcar ${res.id} como No show?`)) return;
-          const out = store.setReservationStatus(res.id, RESERVATION_STATUS.NO_SHOW);
-          uiState.resFeedback = out.ok
-            ? { type: "warn", title: "Registrado como No show:", messages: [res.id] }
-            : { type: "error", title: "Error:", messages: out.errors };
-          renderReservationsView(container, store, context);
-        });
-        stateActionsRow.appendChild(noShowBtn);
+        stateActionsStack.appendChild(
+          createActionButton({
+            label: "No show",
+            iconPaths: ACTION_ICONS.noShow,
+            onClick: () => {
+              if (!window.confirm(`¿Marcar ${res.id} como No show?`)) return;
+              const out = store.setReservationStatus(res.id, RESERVATION_STATUS.NO_SHOW);
+              uiState.resFeedback = out.ok
+                ? { type: "warn", title: "Registrado como No show:", messages: [res.id] }
+                : { type: "error", title: "Error:", messages: out.errors };
+              renderReservationsView(container, store, context);
+            }
+          })
+        );
       }
 
       if (res.status !== RESERVATION_STATUS.CANCELLED && res.status !== RESERVATION_STATUS.COMPLETED) {
-        const reschedBtn = el("button", "btn btn--sm", "Reprogramar");
-        reschedBtn.type = "button";
-        reschedBtn.addEventListener("click", () => {
-          openRescheduleModal({
-            store,
-            modal,
-            reservation: res,
-            symbol,
-            onRescheduled(id) {
-              uiState.resFeedback = {
-                type: "success",
-                title: "Reserva reprogramada:",
-                messages: [`${id} actualizada y registrada en historial.`]
-              };
+        stateActionsStack.appendChild(
+          createActionButton({
+            label: "Reprogramar",
+            iconPaths: ACTION_ICONS.reschedule,
+            onClick: () => {
+              openRescheduleModal({
+                store,
+                modal,
+                reservation: res,
+                symbol,
+                onRescheduled(id) {
+                  uiState.resFeedback = {
+                    type: "success",
+                    title: "Reserva reprogramada:",
+                    messages: [`${id} actualizada y registrada en historial.`]
+                  };
+                }
+              });
             }
-          });
-        });
-        stateActionsRow.appendChild(reschedBtn);
+          })
+        );
 
-        const cancelBtn = el("button", "btn btn--sm btn--danger", "Cancelar");
-        cancelBtn.type = "button";
-        cancelBtn.addEventListener("click", () => {
-          if (
-            !window.confirm(
-              `¿Cancelar la reserva ${res.id}? El horario quedará libre manteniendo el historial.`
-            )
-          ) {
-            return;
-          }
-          const out = store.setReservationStatus(res.id, RESERVATION_STATUS.CANCELLED);
-          uiState.resFeedback = out.ok
-            ? { type: "success", title: "Reserva cancelada:", messages: [`${res.id} liberó el horario.`] }
-            : { type: "error", title: "Error:", messages: out.errors };
-          renderReservationsView(container, store, context);
-        });
-        stateActionsRow.appendChild(cancelBtn);
+        stateActionsStack.appendChild(
+          createActionButton({
+            label: "Cancelar",
+            iconPaths: ACTION_ICONS.cancel,
+            variantClass: "btn--danger",
+            onClick: () => {
+              if (
+                !window.confirm(
+                  `¿Cancelar la reserva ${res.id}? El horario quedará libre manteniendo el historial.`
+                )
+              ) {
+                return;
+              }
+              const out = store.setReservationStatus(res.id, RESERVATION_STATUS.CANCELLED);
+              uiState.resFeedback = out.ok
+                ? { type: "success", title: "Reserva cancelada:", messages: [`${res.id} liberó el horario.`] }
+                : { type: "error", title: "Error:", messages: out.errors };
+              renderReservationsView(container, store, context);
+            }
+          })
+        );
       }
 
-      if (stateActionsRow.childElementCount === 0) {
-        stateActionsRow.appendChild(el("span", "slot-detail", "Sin acciones"));
+      if (stateActionsStack.childElementCount === 0) {
+        stateActionsStack.appendChild(el("span", "slot-detail", "Sin acciones"));
       }
-      stateActionsTd.appendChild(stateActionsRow);
+      stateActionsTd.appendChild(stateActionsStack);
       tr.appendChild(stateActionsTd);
 
-      const payActionsTd = el("td", "cell-nowrap");
-      const payActionsRow = el("div", "actions-inline");
+      const payActionsTd = document.createElement("td");
+      const payActionsStack = el("div", "actions-stack");
 
       if (res.status !== RESERVATION_STATUS.CANCELLED && balanceMinor > 0) {
-        const payBtn = el("button", "btn btn--sm btn--primary", "Registrar pago");
-        payBtn.type = "button";
-        payBtn.addEventListener("click", () => {
-          openManualPaymentModal({
-            store,
-            modal,
-            reservation: res,
-            symbol,
-            onPaid(amountMinor) {
-              uiState.resFeedback = {
-                type: "success",
-                title: "Pago registrado:",
-                messages: [`${formatCurrencyBob(amountMinor, symbol)} registrado en ${res.id}.`]
-              };
+        payActionsStack.appendChild(
+          createActionButton({
+            label: "Registrar pago",
+            iconPaths: ACTION_ICONS.pay,
+            variantClass: "btn--primary",
+            onClick: () => {
+              openManualPaymentModal({
+                store,
+                modal,
+                reservation: res,
+                symbol,
+                onPaid(amountMinor) {
+                  uiState.resFeedback = {
+                    type: "success",
+                    title: "Pago registrado:",
+                    messages: [`${formatCurrencyBob(amountMinor, symbol)} registrado en ${res.id}.`]
+                  };
+                }
+              });
             }
-          });
-        });
-        payActionsRow.appendChild(payBtn);
+          })
+        );
       }
 
-      const receiptBtn = el("button", "btn btn--sm", "Comprobante");
-      receiptBtn.type = "button";
-      receiptBtn.addEventListener("click", () => {
-        setLastReceipt(res);
-        openReceiptModal(res);
-      });
-      payActionsRow.appendChild(receiptBtn);
+      payActionsStack.appendChild(
+        createActionButton({
+          label: "Comprobante",
+          iconPaths: ACTION_ICONS.receipt,
+          onClick: () => {
+            setLastReceipt(res);
+            openReceiptModal(res);
+          }
+        })
+      );
 
-      const historyBtn = el("button", "btn btn--sm", "Historial");
-      historyBtn.type = "button";
-      historyBtn.addEventListener("click", () => {
-        openHistoryModal({ store, modal, reservation: res, symbol });
-      });
-      payActionsRow.appendChild(historyBtn);
+      payActionsStack.appendChild(
+        createActionButton({
+          label: "Historial",
+          iconPaths: ACTION_ICONS.history,
+          onClick: () => {
+            openHistoryModal({ store, modal, reservation: res, symbol });
+          }
+        })
+      );
 
-      payActionsTd.appendChild(payActionsRow);
+      payActionsTd.appendChild(payActionsStack);
       tr.appendChild(payActionsTd);
       tbody.appendChild(tr);
     }
@@ -976,36 +1055,39 @@ export function renderReservationsView(container, store, context) {
         )
       );
 
-      const actTd = el("td", "cell-nowrap");
-      const actRow = el("div", "actions-inline");
+      const actTd = document.createElement("td");
+      const actStack = el("div", "actions-stack");
 
-      const toggleBtn = el(
-        "button",
-        `btn btn--sm ${rb.active ? "" : "btn--primary"}`,
-        rb.active ? "Pausar" : "Activar"
+      actStack.appendChild(
+        createActionButton({
+          label: rb.active ? "Pausar" : "Activar",
+          iconPaths: rb.active ? ACTION_ICONS.pause : ACTION_ICONS.play,
+          variantClass: rb.active ? "" : "btn--primary",
+          onClick: () => {
+            const out = store.setRecurringActive(rb.id, !rb.active);
+            uiState.resFeedback = out.ok
+              ? {
+                  type: "success",
+                  title: `Turno fijo ${rb.active ? "pausado" : "activado"}:`,
+                  messages: [rb.id]
+                }
+              : { type: "error", title: "No se pudo actualizar turno fijo:", messages: out.errors };
+            renderReservationsView(container, store, context);
+          }
+        })
       );
-      toggleBtn.type = "button";
-      toggleBtn.addEventListener("click", () => {
-        const out = store.setRecurringActive(rb.id, !rb.active);
-        uiState.resFeedback = out.ok
-          ? {
-              type: "success",
-              title: `Turno fijo ${rb.active ? "pausado" : "activado"}:`,
-              messages: [rb.id]
-            }
-          : { type: "error", title: "No se pudo actualizar turno fijo:", messages: out.errors };
-        renderReservationsView(container, store, context);
-      });
 
-      const excBtn = el("button", "btn btn--sm", "Excepciones");
-      excBtn.type = "button";
-      excBtn.addEventListener("click", () => {
-        openExceptionsModal({ store, modal, recurringId: rb.id });
-      });
+      actStack.appendChild(
+        createActionButton({
+          label: "Excepciones",
+          iconPaths: ACTION_ICONS.calendar,
+          onClick: () => {
+            openExceptionsModal({ store, modal, recurringId: rb.id });
+          }
+        })
+      );
 
-      actRow.appendChild(toggleBtn);
-      actRow.appendChild(excBtn);
-      actTd.appendChild(actRow);
+      actTd.appendChild(actStack);
       tr.appendChild(actTd);
       rBody.appendChild(tr);
     }

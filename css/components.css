@@ -304,7 +304,7 @@ input[type="checkbox"] {
 }
 
 .data-table--wide {
-  min-width: 1040px;
+  min-width: 860px;
 }
 
 .data-table th,
@@ -526,6 +526,43 @@ input[type="checkbox"] {
   gap: 0.35rem;
   align-items: center;
   white-space: nowrap;
+}
+
+/* Botones de acción en columna vertical uniforme con icono */
+.actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-items: stretch;
+  width: 142px;
+}
+
+.btn--action {
+  width: 100%;
+  min-height: 30px;
+  padding: 0.28rem 0.55rem;
+  font-size: 0.78rem;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  white-space: nowrap;
+}
+
+.btn__icon {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.cell-meta-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.cell-code {
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .cell-nowrap {

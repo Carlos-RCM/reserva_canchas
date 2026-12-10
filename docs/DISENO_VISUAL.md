@@ -19,7 +19,7 @@ Documentación del sistema visual deportivo-moderno implementado sobre la rama `
   - Modal de reserva organizado en 4 bloques (`.modal-block`): cancha/horario, disponibilidad y tarifa (con alerta SVG en conflictos), normas aplicables con aceptación explícita y datos del solicitante.
 - **Reservas, Historial y Pagos (`reservations-view.js`):**
   - Columna **Finanzas** con badge semántico de pago y cifras tabulares alineadas (`Total`, `Pagado`, `Saldo`).
-  - Columnas de acciones en una sola línea (`.actions-inline`) dentro de contenedor con desplazamiento horizontal (`.table-scroll`).
+  - Columnas de **Código/Fecha** y **Cliente** compactadas en dos líneas, y botones de acción apilados verticalmente (`.actions-stack` + `.btn--action`) con ancho uniforme e icono SVG descriptivo para evitar desbordamiento horizontal.
 - **Administración (`admin-view.js`):**
   - Cuadrícula fluida (`repeat(auto-fit, minmax(240px, 1fr))`) de 6 tarjetas-botón (`.admin-tile`) con iconos SVG enmarcados, insignia numérica, descripción inferior y CTA visual de apertura modal.
 - **Reportes (`reports-view.js`):**
