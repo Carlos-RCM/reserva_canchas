@@ -35,7 +35,11 @@ import {
   rescheduleReservation
 } from "../domain/reservation.js";
 import { validateCatalogSnapshot } from "../domain/schema.js";
-import { exportCatalogBackup, validateBackupImport } from "../infrastructure/backup.js";
+import {
+  exportCatalogBackup,
+  exportReportCsv,
+  validateBackupImport
+} from "../infrastructure/backup.js";
 
 export function createCatalogStore({ repository, clock }) {
   const initial = repository.load();
@@ -228,6 +232,10 @@ export function createCatalogStore({ repository, clock }) {
     return exportCatalogBackup(state.catalog, clock.nowIso());
   }
 
+  function exportReportCsvForFilters(filters) {
+    return exportReportCsv(buildBasicReports(state.catalog, filters), filters);
+  }
+
   function previewImportJson(rawText) {
     return validateBackupImport(rawText, validateCatalogSnapshot);
   }
@@ -270,6 +278,7 @@ export function createCatalogStore({ repository, clock }) {
     deleteBlock,
     getReports,
     exportJson,
+    exportReportCsvForFilters,
     previewImportJson,
     applyImportedCatalog,
     resetToSeed

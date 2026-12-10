@@ -51,7 +51,7 @@ docs/
 Crear módulos cuando se implementen, no carpetas vacías sin propósito.
 
 ## Persistencia
-`data/datos.json` es semilla; localStorage conserva cambios locales. Usar clave/versionado de esquema. Validar al cargar. Exportar snapshot JSON. Importar mediante parseo, validación, vista previa y confirmación antes de reemplazar.
+`data/datos.json` es semilla; localStorage conserva cambios locales. Usar clave/versionado de esquema. Validar al cargar. Exportar snapshot JSON y reportes CSV con los filtros vigentes. Importar mediante parseo, validación, vista previa y confirmación antes de reemplazar.
 
 ## Fechas/dinero
 Fecha ISO `YYYY-MM-DD`, hora `HH:mm`, zona `America/La_Paz`, moneda BOB/Bs. Usar enteros en centavos o estrategia decimal consistente.
