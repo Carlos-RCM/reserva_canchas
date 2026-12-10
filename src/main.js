@@ -27,13 +27,16 @@ function setupMobileNavToggle() {
 
   toggleBtn.addEventListener("click", () => {
     const expanded = toggleBtn.getAttribute("aria-expanded") === "true";
-    toggleBtn.setAttribute("aria-expanded", String(!expanded));
-    nav.classList.toggle("is-open", !expanded);
+    const nextExpanded = !expanded;
+    toggleBtn.setAttribute("aria-expanded", String(nextExpanded));
+    toggleBtn.setAttribute("aria-label", nextExpanded ? "Cerrar menú principal" : "Abrir menú principal");
+    nav.classList.toggle("is-open", nextExpanded);
   });
 
   nav.addEventListener("click", (event) => {
     if (event.target instanceof HTMLElement && event.target.matches("[data-route]")) {
       toggleBtn.setAttribute("aria-expanded", "false");
+      toggleBtn.setAttribute("aria-label", "Abrir menú principal");
       nav.classList.remove("is-open");
     }
   });

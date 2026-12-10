@@ -11,7 +11,7 @@ SPA frontend modular con HTML semántico, CSS nativo y JavaScript ES Modules. Us
 
 Dominio puro, sin DOM ni APIs del navegador. La presentación no implementa reglas críticas.
 
-## Estructura actual (Fase 2) y crecimiento previsto
+## Estructura actual (Fase 3) y crecimiento previsto
 ```text
 index.html
 package.json

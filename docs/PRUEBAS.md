@@ -27,6 +27,13 @@
 - Responsive móvil/tablet/escritorio.
 - Mensajes claros de error, éxito y ausencia de disponibilidad.
 
+## Auditoría manual de Fase 3
+- Escritorio: 1440 × 900 px, sin desbordamiento horizontal en la página.
+- Móvil: 390 × 844 px, sin desbordamiento horizontal de la página; los contenidos de tablas pueden desplazarse dentro de `table-scroll`.
+- Navegación móvil: el menú abre/cierra y actualiza `aria-expanded` y `aria-label`.
+- Teclado: el primer elemento enfocable es el enlace "Saltar al contenido principal".
+- Reportes: ruta `#/reportes` carga el título, KPIs, tablas y controles sin errores visuales ni JavaScript detectables.
+
 No presentar pruebas en una sola pestaña como garantía de concurrencia entre dispositivos.
 
 ## Estado actual (Fase 3)
