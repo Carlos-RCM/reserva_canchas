@@ -801,15 +801,6 @@ export function renderReservationsView(container, store, context) {
 
   const clearBtn = el("button", "btn", "Limpiar filtros");
   clearBtn.type = "button";
-  clearBtn.addEventListener("click", () => {
-    uiState.filterFrom = "";
-    uiState.filterTo = "";
-    uiState.filterCourt = "ALL";
-    uiState.filterSport = "ALL";
-    uiState.filterStatus = "ALL";
-    uiState.filterQuery = "";
-    renderReservationsView(container, store, context);
-  });
 
   filtersToolbar.appendChild(createFieldGroup("Desde", "flt-from", fFrom));
   filtersToolbar.appendChild(createFieldGroup("Hasta", "flt-to", fTo));
@@ -820,36 +811,26 @@ export function renderReservationsView(container, store, context) {
   filtersToolbar.appendChild(clearBtn);
   section.appendChild(filtersToolbar);
 
-  for (const ctrl of [fFrom, fTo, fCourt, fSport, fStatus]) {
-    ctrl.addEventListener("change", () => {
-      uiState.filterFrom = fFrom.value;
-      uiState.filterTo = fTo.value;
-      uiState.filterCourt = fCourt.value;
-      uiState.filterSport = fSport.value;
-      uiState.filterStatus = fStatus.value;
-      renderReservationsView(container, store, context);
-    });
-  }
-  fQuery.addEventListener("input", () => {
-    uiState.filterQuery = fQuery.value;
-    renderReservationsView(container, store, context);
-  });
-
-  const rows = store.listReservations({
-    dateFrom: uiState.filterFrom,
-    dateTo: uiState.filterTo,
-    courtId: uiState.filterCourt,
-    sportId: uiState.filterSport,
-    status: uiState.filterStatus,
-    customerQuery: uiState.filterQuery
-  });
-
   const tableWrap = el("div", "table-scroll");
-  if (rows.length === 0) {
-    tableWrap.appendChild(
-      el("p", "empty-state", "No hay reservas que coincidan con los filtros seleccionados.")
-    );
-  } else {
+
+  function renderReservationsTable() {
+    tableWrap.replaceChildren();
+    const rows = store.listReservations({
+      dateFrom: uiState.filterFrom,
+      dateTo: uiState.filterTo,
+      courtId: uiState.filterCourt,
+      sportId: uiState.filterSport,
+      status: uiState.filterStatus,
+      customerQuery: uiState.filterQuery
+    });
+
+    if (rows.length === 0) {
+      tableWrap.appendChild(
+        el("p", "empty-state", "No hay reservas que coincidan con los filtros seleccionados.")
+      );
+      return;
+    }
+
     const table = el("table", "data-table data-table--wide");
     const thead = document.createElement("thead");
     const hr = document.createElement("tr");
@@ -1146,6 +1127,38 @@ export function renderReservationsView(container, store, context) {
     table.appendChild(tbody);
     tableWrap.appendChild(table);
   }
+
+  for (const ctrl of [fFrom, fTo, fCourt, fSport, fStatus]) {
+    ctrl.addEventListener("change", () => {
+      uiState.filterFrom = fFrom.value;
+      uiState.filterTo = fTo.value;
+      uiState.filterCourt = fCourt.value;
+      uiState.filterSport = fSport.value;
+      uiState.filterStatus = fStatus.value;
+      renderReservationsTable();
+    });
+  }
+  fQuery.addEventListener("input", () => {
+    uiState.filterQuery = fQuery.value;
+    renderReservationsTable();
+  });
+  clearBtn.addEventListener("click", () => {
+    uiState.filterFrom = "";
+    uiState.filterTo = "";
+    uiState.filterCourt = "ALL";
+    uiState.filterSport = "ALL";
+    uiState.filterStatus = "ALL";
+    uiState.filterQuery = "";
+    fFrom.value = "";
+    fTo.value = "";
+    fCourt.value = "ALL";
+    fSport.value = "ALL";
+    fStatus.value = "ALL";
+    fQuery.value = "";
+    renderReservationsTable();
+  });
+
+  renderReservationsTable();
   section.appendChild(tableWrap);
   container.appendChild(section);
 
