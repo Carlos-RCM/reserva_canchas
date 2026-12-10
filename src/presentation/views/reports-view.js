@@ -3,7 +3,7 @@
  */
 
 import { PAYMENT_METHOD, RESERVATION_STATUS } from "../../domain/schema.js";
-import { formatCurrencyBob } from "../../infrastructure/clock.js";
+import { formatCurrencyBob, getTodayIsoInLaPaz } from "../../infrastructure/clock.js";
 import {
   PAYMENT_METHOD_LABELS,
   RESERVATION_STATUS_LABELS,
@@ -59,6 +59,25 @@ export function renderReportsView(container, store, uiState) {
   toolbar.appendChild(createFieldGroup("Hasta", "rep-to", rTo));
   toolbar.appendChild(createFieldGroup("Cancha", "rep-court", rCourt));
   toolbar.appendChild(clearBtn);
+
+  const exportCsvBtn = el("button", "btn btn--primary", "Exportar CSV");
+  exportCsvBtn.type = "button";
+  exportCsvBtn.addEventListener("click", () => {
+    const filters = {
+      dateFrom: rFrom.value,
+      dateTo: rTo.value,
+      courtId: rCourt.value
+    };
+    const csvText = store.exportReportCsvForFilters(filters);
+    const blob = new Blob([csvText], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `reporte_reservas_${getTodayIsoInLaPaz()}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  });
+  toolbar.appendChild(exportCsvBtn);
   section.appendChild(toolbar);
 
   for (const ctrl of [rFrom, rTo, rCourt]) {

@@ -3,7 +3,11 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { createCatalogStore } from "../../src/application/catalog-store.js";
 import { validateCatalogSnapshot } from "../../src/domain/schema.js";
-import { exportCatalogBackup, validateBackupImport } from "../../src/infrastructure/backup.js";
+import {
+  exportCatalogBackup,
+  exportReportCsv,
+  validateBackupImport
+} from "../../src/infrastructure/backup.js";
 import { createLocalStorageRepository } from "../../src/infrastructure/storage-repository.js";
 
 function createMemoryStorage() {
@@ -167,4 +171,31 @@ test("importación rechaza recurrencias solapadas y pagos inconsistentes", async
   const paymentPreview = store.previewImportJson(JSON.stringify(inconsistentPayments));
   assert.equal(paymentPreview.ok, false);
   assert.ok(paymentPreview.errors.some((e) => e.includes("pagado") || e.includes("pagos")));
+});
+
+test("exportación CSV genera un archivo UTF-8 con filtros y métricas", async () => {
+  const seed = await loadSeed();
+  const storage = createMemoryStorage();
+  const repo = createLocalStorageRepository({
+    storage,
+    fallbackCatalog: seed,
+    validateSnapshot: validateCatalogSnapshot
+  });
+  const store = createCatalogStore({
+    repository: repo,
+    clock: { nowIso: () => "2026-12-09T10:00:00-04:00" }
+  });
+
+  const filters = { dateFrom: "2026-12-08", dateTo: "2026-12-08", courtId: "ALL" };
+  const report = store.getReports(filters);
+  const csv = exportReportCsv(report, filters);
+  const csvFromStore = store.exportReportCsvForFilters(filters);
+
+  assert.ok(csv.startsWith("\uFEFF"));
+  assert.ok(csv.includes("Filtro"));
+  assert.ok(csv.includes("2026-12-08"));
+  assert.ok(csv.includes("Cancha"));
+  assert.ok(csv.includes("Modalidad"));
+  assert.ok(csv.includes("400"));
+  assert.equal(csvFromStore, csv);
 });
