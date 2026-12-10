@@ -5,6 +5,7 @@
 import { buildAvailabilityGrid, checkAvailability } from "../domain/availability.js";
 import {
   createBlock,
+  findImpactedByBlock,
   removeBlock,
   setCourtActive,
   updateVenueConfig,
@@ -18,11 +19,20 @@ import {
   getApplicableUsageRules,
   resolvePricingForInterval
 } from "../domain/pricing.js";
+import {
+  addRecurringException,
+  buildWeeklyAvailability,
+  createRecurringBooking,
+  expandRecurringOccurrences,
+  removeRecurringException,
+  toggleRecurringActive
+} from "../domain/recurring-booking.js";
 import { buildBasicReports } from "../domain/reports.js";
 import {
   changeReservationStatus,
   createPunctualReservation,
-  filterReservations
+  filterReservations,
+  rescheduleReservation
 } from "../domain/reservation.js";
 import { validateCatalogSnapshot } from "../domain/schema.js";
 import { exportCatalogBackup, validateBackupImport } from "../infrastructure/backup.js";
@@ -69,6 +79,10 @@ export function createCatalogStore({ repository, clock }) {
     return buildAvailabilityGrid(state.catalog, court, date);
   }
 
+  function getWeeklyGrid(court, startDate) {
+    return buildWeeklyAvailability(state.catalog, court, startDate, 7);
+  }
+
   function quoteReservation({ courtId, sportId, date, startTime, endTime }) {
     const availability = checkAvailability(state.catalog, {
       courtId,
@@ -112,6 +126,45 @@ export function createCatalogStore({ repository, clock }) {
     const result = changeReservationStatus(state.catalog, reservationId, nextStatus, clock.nowIso());
     if (!result.ok) return result;
     return commitCatalog(result.catalog);
+  }
+
+  function reschedule(reservationId, targetInput) {
+    const result = rescheduleReservation(state.catalog, reservationId, targetInput, clock.nowIso());
+    if (!result.ok) return result;
+    return commitCatalog(result.catalog);
+  }
+
+  function createRecurring(input) {
+    const result = createRecurringBooking(state.catalog, input);
+    if (!result.ok) return { ok: false, errors: result.errors, recurring: null };
+    const persisted = commitCatalog(result.catalog);
+    return persisted.ok ? { ok: true, errors: [], recurring: result.recurring } : persisted;
+  }
+
+  function setRecurringActive(recurringId, active) {
+    const result = toggleRecurringActive(state.catalog, recurringId, active);
+    if (!result.ok) return result;
+    return commitCatalog(result.catalog);
+  }
+
+  function addExceptionToRecurring(recurringId, isoDate) {
+    const result = addRecurringException(state.catalog, recurringId, isoDate);
+    if (!result.ok) return result;
+    return commitCatalog(result.catalog);
+  }
+
+  function removeExceptionFromRecurring(recurringId, isoDate) {
+    const result = removeRecurringException(state.catalog, recurringId, isoDate);
+    if (!result.ok) return result;
+    return commitCatalog(result.catalog);
+  }
+
+  function listRecurringOccurrences(recurring, rangeFrom, rangeTo) {
+    return expandRecurringOccurrences(recurring, rangeFrom, rangeTo);
+  }
+
+  function previewBlockImpact(input) {
+    return findImpactedByBlock(state.catalog, input);
   }
 
   function addManualPayment(input) {
@@ -195,9 +248,17 @@ export function createCatalogStore({ repository, clock }) {
     getState,
     subscribe,
     getGridForDate,
+    getWeeklyGrid,
     quoteReservation,
     createReservation,
     setReservationStatus,
+    reschedule,
+    createRecurring,
+    setRecurringActive,
+    addExceptionToRecurring,
+    removeExceptionFromRecurring,
+    listRecurringOccurrences,
+    previewBlockImpact,
     addManualPayment,
     listReservations,
     saveCourt,
